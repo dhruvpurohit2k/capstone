@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class RecommendationModelTests {
@@ -78,6 +79,17 @@ class RecommendationModelTests {
     @Test
     void returnsServiceUnavailableWhenNoModelIsEnabled() {
         assertUnavailable();
+    }
+
+    @Test
+    void rejectsAMissingModelIdBeforeResolvingTheProvider() {
+        var missingModel = new RecommendationModel(models, new ObjectMapper(), "");
+
+        var error = assertThrows(ApiException.class,
+                () -> missingModel.recommend(30, "Family cover", 12, "HEALTH", List.of()));
+
+        assertThat(error.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        verifyNoInteractions(models);
     }
 
     @Test

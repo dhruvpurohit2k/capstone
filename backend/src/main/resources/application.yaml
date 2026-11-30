@@ -28,8 +28,7 @@ spring:
 app:
   auth:
     customer-password-hashes: ${CUSTOMER_PASSWORD_HASHES:{}}
-    admin-email: ${INSURANCE_ADMIN_EMAIL:}
-    admin-password: ${INSURANCE_ADMIN_PASSWORD:}
+    admin-password: ${INSURANCE_ADMIN_PASSWORD:admin}
   jwt:
     secret: ${JWT_SECRET:default}
     access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT15M}

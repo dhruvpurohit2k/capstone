@@ -146,6 +146,16 @@ class PolicyRegistrationServiceTests {
                 HttpStatus.BAD_REQUEST);
     }
 
+    @Test
+    void rejectsInvalidPremiumOrTotalOutsideDatabasePrecision() {
+        var request = new PolicyRegistrationRequest(18L, START);
+        product.setPremiumAmount(BigDecimal.ZERO);
+        assertStatus(() -> service.preview(42L, request), HttpStatus.BAD_REQUEST);
+
+        product.setPremiumAmount(new BigDecimal("9999999999999.99"));
+        assertStatus(() -> service.preview(42L, request), HttpStatus.BAD_REQUEST);
+    }
+
     private static void assertStatus(Runnable call, HttpStatus expected) {
         assertThatThrownBy(call::run).isInstanceOfSatisfying(ApiException.class,
                 error -> assertThat(error.status()).isEqualTo(expected));
