@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { getRecommendations } from '../../api/recommendation.ts'
+import Icon from '../../shared/Icon.tsx'
 import AvailablePolicyTable from '../policy/AvailablePolicyTable.tsx'
 import type { RecommendedPolicy } from './schemas/recommendationResponses.ts'
 
@@ -62,9 +63,14 @@ export default function RecommendationPage({ token, registeredProducts, onSignOu
 
   return (
     <>
-      <form className="registration-card recommendation-form" onSubmit={submit}>
-        <h2>What are you looking for?</h2>
-        <p className="muted">Fill in at least one field.</p>
+      <form className="registration-card recommendation-form" onSubmit={submit} aria-busy={loading}>
+        <div className="quote-heading">
+          <span className="metric-icon"><Icon name="auto_awesome" /></span>
+          <div>
+            <h2>What are you looking for?</h2>
+            <p className="policy-secondary">Fill in at least one field.</p>
+          </div>
+        </div>
         <label>Date of birth (DOB)
           <span className="field-hint" id="recommendation-dob-hint">Optional. Any date entered must match your account date of birth.</span>
           <input name="dateOfBirth" type="date" max={localToday} aria-invalid={Boolean(birthDateError)}
@@ -83,10 +89,12 @@ export default function RecommendationPage({ token, registeredProducts, onSignOu
             <input name="preferredPolicyType" maxLength={50} placeholder="For example, Health" />
           </label>
         </div>
-        <button type="submit" className="primary-button registration-action" disabled={loading}>
-          {loading ? 'Finding recommendations…' : 'Get recommendations'}
-        </button>
         {error && <p className="error-list" role="alert">{error}</p>}
+        <div className="form-actions">
+          <button type="submit" className="primary-button" disabled={loading}>
+            <Icon name="auto_awesome" /> {loading ? 'Finding recommendations…' : 'Get recommendations'}
+          </button>
+        </div>
       </form>
 
       {visibleResults && (visibleResults.length ? (

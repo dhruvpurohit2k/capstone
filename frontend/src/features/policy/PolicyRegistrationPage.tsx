@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { ApiFailure } from '../../api/client.ts'
 import { previewPolicyRegistration, registerPolicy } from '../../api/policy.ts'
+import Icon from '../../shared/Icon.tsx'
 import { formatCurrency, formatDate, formatLabel, formatPolicyTerm } from './formatPolicy.ts'
 import type { PolicyRegistration, PolicyRegistrationPreview } from './schemas/policyResponses.ts'
 
@@ -92,16 +93,19 @@ export default function PolicyRegistrationPage({
   if (registered) {
     return (
       <>
-        <h1>Policy registered</h1>
-        <section className="registration-card" aria-label="Registration confirmation">
-          <p role="status">{registered.message}</p>
+        <section className="registration-card confirmation-card" aria-labelledby="confirmation-title">
+          <span className="confirmation-mark"><Icon name="check" /></span>
+          <h1 id="confirmation-title">Policy registered</h1>
+          <p className="muted" role="status">{registered.message}</p>
           <dl className="registration-details">
             <div><dt>Policy</dt><dd>{registered.details.policyName}</dd></div>
             <div><dt>Policy number</dt><dd>{registered.policyNumber}</dd></div>
             <div><dt>Start date</dt><dd>{formatDate(registered.details.startDate)}</dd></div>
             <div><dt>Total premium</dt><dd>{formatCurrency(registered.details.totalPremiumPayable)}</dd></div>
           </dl>
-          <button className="primary-button registration-action" type="button" onClick={onDashboard}>View dashboard</button>
+          <button className="primary-button" type="button" onClick={onDashboard}>
+            View dashboard <Icon name="arrow_forward" />
+          </button>
         </section>
       </>
     )
@@ -109,13 +113,20 @@ export default function PolicyRegistrationPage({
 
   return (
     <>
-      <button className="registration-back" type="button" onClick={onBack} disabled={submitting}>{backLabel}</button>
-      <h1>Register for a policy</h1>
-      <form className="registration-card" onSubmit={submit}>
+      <button className="registration-back" type="button" onClick={onBack} disabled={submitting}>
+        <Icon name="arrow_back" /> {backLabel}
+      </button>
+      <header className="workspace-heading"><h1>Register for a policy</h1></header>
+      <form className="registration-card" onSubmit={submit} aria-busy={loading || submitting}>
         {details && (
           <>
-            <h2>{details.policyName}</h2>
-            <p className="muted">{details.productCode} · {formatLabel(details.policyType)}</p>
+            <div className="quote-heading">
+              <span className="metric-icon"><Icon name="description" /></span>
+              <div>
+                <h2>{details.policyName}</h2>
+                <p className="policy-secondary">{details.productCode} · {formatLabel(details.policyType)}</p>
+              </div>
+            </div>
             <div className="registration-sections">
               <section aria-labelledby="registration-customer">
                 <h3 id="registration-customer">Customer details</h3>
@@ -136,7 +147,9 @@ export default function PolicyRegistrationPage({
                   <div><dt>Premium per installment</dt><dd>{formatCurrency(details.premiumAmount)}</dd></div>
                   <div><dt>Sum insured</dt><dd>{formatCurrency(details.sumInsured)}</dd></div>
                   <div><dt>Installments</dt><dd>{currentQuote?.installmentCount ?? '—'}</dd></div>
-                  <div><dt>Total premium payable</dt><dd>{currentQuote ? formatCurrency(currentQuote.totalPremiumPayable) : '—'}</dd></div>
+                  <div className="quote-total"><dt>Total premium payable</dt>
+                    <dd>{currentQuote ? formatCurrency(currentQuote.totalPremiumPayable) : '—'}</dd>
+                  </div>
                 </dl>
               </section>
             </div>
@@ -154,12 +167,15 @@ export default function PolicyRegistrationPage({
         </label>
         {loading && <p className="muted" role="status">{details ? 'Updating your quote…' : 'Loading policy details…'}</p>}
         {error && !dateError && <p className="error-list" role="alert">{error.message}</p>}
-        {matchingQuote?.retryable && (
-          <button className="registration-back" type="button" onClick={() => setAttempt((value) => value + 1)}>Retry preview</button>
-        )}
-        <button className="primary-button registration-action" type="submit" disabled={submitting || !currentQuote}>
-          {submitting ? 'Registering…' : 'Confirm registration'}
-        </button>
+        <div className="form-actions">
+          {matchingQuote?.retryable && (
+            <button className="secondary-button" type="button" onClick={() => setAttempt((value) => value + 1)}>Retry preview</button>
+          )}
+          <button className="primary-button" type="submit" disabled={submitting || !currentQuote}>
+            {submitting ? 'Registering…' : 'Confirm registration'}
+            {!submitting && <Icon name="arrow_forward" />}
+          </button>
+        </div>
       </form>
     </>
   )

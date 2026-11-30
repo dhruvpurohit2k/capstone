@@ -1,4 +1,5 @@
 import { formatCurrency, formatLabel, formatPolicyTerm } from './formatPolicy.ts'
+import Icon from '../../shared/Icon.tsx'
 import type { AvailablePolicy } from './schemas/policyResponses.ts'
 
 type Props<T extends AvailablePolicy> = {
@@ -13,17 +14,14 @@ export default function AvailablePolicyTable<T extends AvailablePolicy>({
 }: Props<T>) {
   return (
     <div className="policy-table" tabIndex={0} role="region" aria-label={caption}>
-      <table>
+      <table role="table">
         <caption>{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Product code</th>
-            <th scope="col">Policy name</th>
-            <th scope="col">Policy type</th>
-            <th scope="col">Policy term</th>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col">Policy</th>
+            <th scope="col">Term</th>
             <th scope="col">Sum insured</th>
-            <th scope="col">Premium frequency</th>
-            <th scope="col">Premium amount</th>
+            <th scope="col">Premium</th>
             {recommendation && (
               <>
                 <th scope="col">Recommendation reason</th>
@@ -33,27 +31,36 @@ export default function AvailablePolicyTable<T extends AvailablePolicy>({
             <th scope="col">Action</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {policies.map((policy) => {
             const fit = recommendation?.(policy)
             return (
-              <tr key={policy.productId}>
-                <td>{policy.productCode}</td>
-                <th scope="row">{policy.policyName}</th>
-                <td>{formatLabel(policy.policyType)}</td>
-                <td>{formatPolicyTerm(policy.termYears)}</td>
-                <td>{formatCurrency(policy.sumInsured)}</td>
-                <td>{formatLabel(policy.premiumFrequency)}</td>
-                <td>{formatCurrency(policy.premiumAmount)}</td>
+              <tr key={policy.productId} role="row">
+                <th className="policy-identity" scope="row" role="rowheader">
+                  <div className="policy-name">
+                    <span className="policy-symbol"><Icon name="description" /></span>
+                    <div>{policy.policyName}
+                      <span className="policy-secondary">{policy.productCode} · {formatLabel(policy.policyType)}</span>
+                    </div>
+                  </div>
+                </th>
+                <td className="policy-term" data-label="Term" role="cell">{formatPolicyTerm(policy.termYears)}</td>
+                <td className="policy-money" data-label="Sum insured" role="cell">{formatCurrency(policy.sumInsured)}</td>
+                <td className="policy-money" data-label="Premium" role="cell">
+                  {formatCurrency(policy.premiumAmount)}
+                  <span className="policy-secondary">{formatLabel(policy.premiumFrequency)}</span>
+                </td>
                 {fit && (
                   <>
-                    <td className="policy-recommendation-reason">{fit.reason}</td>
-                    <td className="policy-recommendation-reason">{fit.suitabilityDescription}</td>
+                    <td className="policy-recommendation-reason" data-label="Recommendation reason" role="cell">{fit.reason}</td>
+                    <td className="policy-recommendation-reason" data-label="Suitability" role="cell">{fit.suitabilityDescription}</td>
                   </>
                 )}
-                <td>
-                  <button className="primary-button policy-table-register" type="button"
-                    aria-label={`Register for ${policy.policyName}`} onClick={() => onRegister(policy)}>Register</button>
+                <td className="policy-action" role="cell">
+                  <button className="secondary-button" type="button"
+                    aria-label={`Register for ${policy.policyName}`} onClick={() => onRegister(policy)}>
+                    Register <Icon name="arrow_forward" />
+                  </button>
                 </td>
               </tr>
             )

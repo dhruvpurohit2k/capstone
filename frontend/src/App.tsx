@@ -33,6 +33,6 @@ export default function App() {
     setToken(null)
   }, [])
 
-  if (checkingSession) return <main className="auth-panel"><p role="status">Checking your session…</p></main>
+  if (checkingSession) return <main className="session-loading"><p role="status">Checking your session…</p></main>
   return token ? <PolicyWorkspace token={token} onSignOut={signOut} /> : <AuthPage onLogin={signIn} />
 }

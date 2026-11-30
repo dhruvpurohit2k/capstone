@@ -21,14 +21,15 @@ spring:
       converse:
         chat:
           options:
-            model: ${BEDROCK_CONVERSE_MODEL}
+            model: ${BEDROCK_CONVERSE_MODEL:}
             # temperature: ${BEDROCK_TEMPERATURE}
             # max-tokens: ${BEDROCK_MAX_TOKENS:1}
 
 app:
   auth:
     customer-password-hashes: ${CUSTOMER_PASSWORD_HASHES:{}}
-    admin-password: ${INSURANCE_ADMIN_PASSWORD:admin}
+    admin-email: ${INSURANCE_ADMIN_EMAIL:}
+    admin-password: ${INSURANCE_ADMIN_PASSWORD:}
   jwt:
     secret: ${JWT_SECRET:default}
     access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT15M}
@@ -45,4 +46,3 @@ cors:
 logging:
   level:
     org.springframework.ai.converter.BeanOutputConverter: "OFF"
-

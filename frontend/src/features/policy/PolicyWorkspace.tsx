@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { logout } from '../../api/auth.ts'
 import { browsePolicies, getDueSum, getSubscribedPolicies, getUpcomingInstallments } from '../../api/policy.ts'
+import Brand from '../../shared/Brand.tsx'
+import Icon from '../../shared/Icon.tsx'
 import RecommendationPage from '../recommendation/RecommendationPage.tsx'
 import { formatCurrency, formatDate, formatLabel, formatPolicyTerm } from './formatPolicy.ts'
 import AvailablePolicyTable from './AvailablePolicyTable.tsx'
@@ -9,6 +11,12 @@ import type { AvailablePolicy, SubscribedPolicy } from './schemas/policyResponse
 
 const sections = ['Dashboard', 'Browse Policy', 'AI Recommendations'] as const
 type Section = typeof sections[number]
+const sectionDetails: Record<Section, { icon: string; shortLabel: string }> = {
+  Dashboard: { icon: 'dashboard', shortLabel: 'Dashboard' },
+  'Browse Policy': { icon: 'grid_view', shortLabel: 'Browse' },
+  'AI Recommendations': { icon: 'auto_awesome', shortLabel: 'AI matches' },
+}
+
 
 type Props = {
   token: string
@@ -43,42 +51,69 @@ export default function PolicyWorkspace({ token, onSignOut }: Props) {
 
   return (
     <div className="workspace">
+      <a className="skip-link" href="#workspace-content">Skip to content</a>
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark" aria-hidden="true">+</span> HealthDekho</div>
+        <Brand />
         <nav aria-label="Main navigation">
           {sections.map((item) => (
             <button key={item} type="button" aria-current={item === section ? 'page' : undefined}
-              onClick={() => selectSection(item)}>{item}</button>
+              onClick={() => selectSection(item)}>
+              <Icon name={sectionDetails[item].icon} />
+              <span className="nav-label">{item}</span>
+              <span className="nav-short-label">{sectionDetails[item].shortLabel}</span>
+            </button>
           ))}
         </nav>
         <button className="signout" type="button" onClick={signOut} disabled={signingOut}>
+          <Icon name="logout" />
           {signingOut ? 'Signing out…' : 'Sign out'}
         </button>
       </aside>
 
-      <main className="workspace-content">
-        {signOutError && <p className="error-list" role="alert">{signOutError}</p>}
-        {selection !== null ? (
-          <PolicyRegistrationPage key={selection} productId={selection} token={token} onSignOut={onSignOut}
-            backLabel={`Back to ${section}`}
-            onBack={() => setSelection(null)} onDashboard={() => selectSection('Dashboard')}
-            onRegistered={(productId) => setRegisteredProducts((products) => [...products, productId])} />
-        ) : (
-          <>
-            <h1>{section}</h1>
-            {section === 'Dashboard' && <PaymentSummary token={token} onSignOut={onSignOut} />}
-            {section !== 'AI Recommendations' && (
-              <PolicyList key={section} token={token} onSignOut={onSignOut} browse={section === 'Browse Policy'}
+      <main id="workspace-content" className="workspace-content" tabIndex={-1}>
+        <div className="workspace-inner">
+          {signOutError && <p className="error-list" role="alert">{signOutError}</p>}
+          {selection !== null ? (
+            <PolicyRegistrationPage key={selection} productId={selection} token={token} onSignOut={onSignOut}
+              backLabel={`Back to ${section}`}
+              onBack={() => setSelection(null)} onDashboard={() => selectSection('Dashboard')}
+              onRegistered={(productId) => setRegisteredProducts((products) => [...products, productId])} />
+          ) : (
+            <>
+              <header className="workspace-heading">
+                <h1>{section}</h1>
+                {section === 'Dashboard' && (
+                  <button className="secondary-button" type="button" onClick={() => selectSection('Browse Policy')}>
+                    Browse policies <Icon name="arrow_forward" />
+                  </button>
+                )}
+              </header>
+              {section === 'Dashboard' && (
+                <>
+                  <section className="dashboard-feature" aria-labelledby="dashboard-feature-title">
+                    <Icon name="auto_awesome" />
+                    <h2 id="dashboard-feature-title">Find cover that fits.</h2>
+                    <p>Explore eligible policies based on your insurance goals.</p>
+                    <button className="feature-button" type="button" onClick={() => selectSection('AI Recommendations')}>
+                      Explore AI recommendations <Icon name="arrow_forward" />
+                    </button>
+                  </section>
+                  <PaymentSummary token={token} onSignOut={onSignOut} />
+                </>
+              )}
+              {section !== 'AI Recommendations' && (
+                <PolicyList key={section} token={token} onSignOut={onSignOut} browse={section === 'Browse Policy'}
+                  onRegister={setSelection} />
+              )}
+            </>
+          )}
+          {section === 'AI Recommendations' && (
+            <div hidden={selection !== null}>
+              <RecommendationPage token={token} onSignOut={onSignOut} registeredProducts={registeredProducts}
                 onRegister={setSelection} />
-            )}
-          </>
-        )}
-        {section === 'AI Recommendations' && (
-          <div hidden={selection !== null}>
-            <RecommendationPage token={token} onSignOut={onSignOut} registeredProducts={registeredProducts}
-              onRegister={setSelection} />
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </main>
     </div>
   )
@@ -136,20 +171,20 @@ function PaymentSummary({ token, onSignOut }: Props) {
 
   return (
     <section className="payment-summary" aria-label="Payment summary">
-      <PaymentCard title="Total due" content={total} featured />
-      <PaymentCard title="Upcoming payment" content={upcoming} />
+      <PaymentCard title="Total due" content={total} icon="account_balance_wallet" />
+      <PaymentCard title="Upcoming payment" content={upcoming} icon="calendar_month" />
     </section>
   )
 }
 
-function PaymentCard({ title, content, featured = false }: {
+function PaymentCard({ title, content, icon }: {
   title: string
   content: PaymentCardContent
-  featured?: boolean
+  icon: string
 }) {
   return (
-    <article className={featured ? 'payment-card payment-card-featured' : 'payment-card'}>
-      <h2>{title}</h2>
+    <article className="payment-card">
+      <h2><span className="metric-icon"><Icon name={icon} /></span>{title}</h2>
       <div aria-live="polite">
         {!content ? <p className="payment-card-detail">Loading…</p> : 'error' in content ? (
           <p className="payment-card-detail">{content.error}</p>
@@ -208,35 +243,44 @@ function PolicyList({ token, onSignOut, browse, onRegister }: Props & {
 function SubscribedPolicyTable({ policies }: { policies: SubscribedPolicy[] }) {
   return (
     <div className="policy-table" tabIndex={0} role="region" aria-label="Your policies">
-      <table>
+      <table role="table">
         <caption>Your policies</caption>
-        <thead>
-          <tr>
-            <th scope="col">Policy number</th>
+        <thead role="rowgroup">
+          <tr role="row">
             <th scope="col">Policy</th>
-            <th scope="col">Type</th>
             <th scope="col">Term</th>
-            <th scope="col">Start date</th>
-            <th scope="col">Maturity date</th>
-            <th scope="col">Frequency</th>
-            <th scope="col">Premium per installment</th>
+            <th scope="col">Coverage period</th>
+            <th scope="col">Premium</th>
             <th scope="col">Sum insured</th>
             <th scope="col">Status</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {policies.map((policy) => (
-            <tr key={policy.policyId}>
-              <td>{policy.policyNumber}</td>
-              <th scope="row">{policy.policyName}</th>
-              <td>{formatLabel(policy.policyType)}</td>
-              <td>{formatPolicyTerm(policy.termYears)}</td>
-              <td>{formatDate(policy.startDate)}</td>
-              <td>{formatDate(policy.maturityDate)}</td>
-              <td>{formatLabel(policy.premiumFrequency)}</td>
-              <td>{formatCurrency(policy.premiumAmount)}</td>
-              <td>{formatCurrency(policy.sumInsured)}</td>
-              <td><span className="policy-status">{policy.status ? formatLabel(policy.status) : 'Unknown'}</span></td>
+            <tr key={policy.policyId} role="row">
+              <th className="policy-identity" scope="row" role="rowheader">
+                <div className="policy-name">
+                  <span className="policy-symbol"><Icon name="description" /></span>
+                  <div>{policy.policyName}
+                    <span className="policy-secondary">{policy.policyNumber} · {formatLabel(policy.policyType)}</span>
+                  </div>
+                </div>
+              </th>
+              <td className="policy-term" data-label="Term" role="cell">{formatPolicyTerm(policy.termYears)}</td>
+              <td data-label="Coverage period" role="cell">
+                {formatDate(policy.startDate)}
+                <span className="policy-secondary">to {formatDate(policy.maturityDate)}</span>
+              </td>
+              <td className="policy-money" data-label="Premium" role="cell">
+                {formatCurrency(policy.premiumAmount)}
+                <span className="policy-secondary">{formatLabel(policy.premiumFrequency)}</span>
+              </td>
+              <td className="policy-money" data-label="Sum insured" role="cell">{formatCurrency(policy.sumInsured)}</td>
+              <td data-label="Status" role="cell">
+                <span className="policy-status" data-status={policy.status ?? undefined}>
+                  {policy.status ? formatLabel(policy.status) : 'Unknown'}
+                </span>
+              </td>
             </tr>
           ))}
         </tbody>
