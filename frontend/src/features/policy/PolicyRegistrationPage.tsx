@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { ApiFailure } from '../../api/client.ts'
 import { previewPolicyRegistration, registerPolicy } from '../../api/policy.ts'
-import { formatCurrency, formatDate, formatLabel } from './formatPolicy.ts'
+import { formatCurrency, formatDate, formatLabel, formatPolicyTerm } from './formatPolicy.ts'
 import type { PolicyRegistration, PolicyRegistrationPreview } from './schemas/policyResponses.ts'
 
 type Props = {
   productId: number
-  recommendationItemId?: number
+  backLabel: string
   token: string
   onSignOut: () => void
   onBack: () => void
@@ -25,7 +25,7 @@ type Quote = {
 }
 
 export default function PolicyRegistrationPage({
-  productId, recommendationItemId, token, onSignOut, onBack, onDashboard, onRegistered,
+  productId, backLabel, token, onSignOut, onBack, onDashboard, onRegistered,
 }: Props) {
   const [startDate, setStartDate] = useState<string | null>(null)
   const [quote, setQuote] = useState<Quote | null>(null)
@@ -73,7 +73,7 @@ export default function PolicyRegistrationPage({
     setSubmitError(null)
 
     try {
-      const response = await registerPolicy(token, { productId, startDate: currentQuote.startDate, recommendationItemId })
+      const response = await registerPolicy(token, { productId, startDate: currentQuote.startDate })
       if (response.success) {
         onRegistered(productId)
         setRegistered(response.data)
@@ -109,7 +109,7 @@ export default function PolicyRegistrationPage({
 
   return (
     <>
-      <button className="registration-back" type="button" onClick={onBack} disabled={submitting}>{recommendationItemId ? 'Back to AI Recommendations' : 'Back to Browse Policy'}</button>
+      <button className="registration-back" type="button" onClick={onBack} disabled={submitting}>{backLabel}</button>
       <h1>Register for a policy</h1>
       <form className="registration-card" onSubmit={submit}>
         {details && (
@@ -124,12 +124,13 @@ export default function PolicyRegistrationPage({
                   <div><dt>Date of birth</dt><dd>{formatDate(details.dateOfBirth)}</dd></div>
                   <div><dt>Email address</dt><dd>{details.email}</dd></div>
                   <div><dt>Phone number</dt><dd>{details.phone}</dd></div>
+                  {details.address && <div><dt>Address</dt><dd>{details.address}</dd></div>}
                 </dl>
               </section>
               <section aria-labelledby="registration-policy">
                 <h3 id="registration-policy">Coverage and premium</h3>
                 <dl className="registration-details">
-                  <div><dt>Policy term</dt><dd>{details.termMonths} months</dd></div>
+                  <div><dt>Policy term</dt><dd>{formatPolicyTerm(details.termYears)}</dd></div>
                   <div><dt>Maturity date</dt><dd>{currentQuote ? formatDate(currentQuote.maturityDate) : '—'}</dd></div>
                   <div><dt>Payment frequency</dt><dd>{formatLabel(details.premiumFrequency)}</dd></div>
                   <div><dt>Premium per installment</dt><dd>{formatCurrency(details.premiumAmount)}</dd></div>

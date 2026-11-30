@@ -9,7 +9,7 @@ type Props = {
   token: string
   registeredProducts: number[]
   onSignOut: () => void
-  onRegister: (productId: number, recommendationItemId: number) => void
+  onRegister: (productId: number) => void
 }
 
 export default function RecommendationPage({ token, registeredProducts, onSignOut, onRegister }: Props) {
@@ -73,14 +73,14 @@ export default function RecommendationPage({ token, registeredProducts, onSignOu
           {birthDateError && <span className="field-error" id="recommendation-dob-error" role="alert">{birthDateError}</span>}
         </label>
         <label>Insurance goals and preferences
-          <textarea name="insuranceGoals" rows={3} maxLength={1000} placeholder="For example, cover my family’s medical expenses" />
+          <textarea name="insuranceGoals" rows={3} maxLength={500} placeholder="For example, cover my family’s medical expenses" />
         </label>
         <div className="form-row">
           <label>Preferred policy term (months)
             <input name="preferredTermMonths" type="number" min={1} max={2_147_483_647} step={1} />
           </label>
           <label>Insurance type
-            <input name="preferredPolicyType" maxLength={32} placeholder="For example, Health" />
+            <input name="preferredPolicyType" maxLength={50} placeholder="For example, Health" />
           </label>
         </div>
         <button type="submit" className="primary-button registration-action" disabled={loading}>
@@ -91,7 +91,7 @@ export default function RecommendationPage({ token, registeredProducts, onSignOu
 
       {visibleResults && (visibleResults.length ? (
         <AvailablePolicyTable caption="Recommended policies" policies={visibleResults} recommendation={(policy) => policy}
-          onRegister={(policy) => onRegister(policy.productId, policy.recommendationItemId)} />
+          onRegister={(policy) => onRegister(policy.productId)} />
       ) : <p className="empty-state" role="status">No matching recommendations were found.</p>)}
     </>
   )

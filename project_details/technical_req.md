@@ -47,13 +47,13 @@ Set these variables in the build or application environment.
 | `AI_CHAT_MODEL` | Set to `bedrock-converse` to enable AI recommendations. Defaults to `none`. |
 | `AWS_REGION`, `BEDROCK_CONVERSE_MODEL` | Bedrock region and a Converse-compatible model ID or inference profile ID/ARN. |
 | `BEDROCK_TEMPERATURE`, `BEDROCK_MAX_TOKENS` | Inference settings supported by the selected model. |
-| `BEDROCK_MODEL_VERSION` | Optional audit label. The model ID is used when this is omitted. |
 | `BEDROCK_REQUEST_TIMEOUT` | Optional duration for the entire Bedrock call. Defaults to 30 seconds. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Set through the AWS SDK environment credential provider when supplying credentials directly. The SDK also supports the deployed workload's IAM role. |
+| `CUSTOMER_PASSWORD_HASHES` | Backend secret containing a JSON object that maps existing customer emails to individual bcrypt hashes. |
 | `JWT_SECRET` | Required nonblank JWT signing secret, read as UTF-8 text. |
 | `JWT_ACCESS_TOKEN_TTL`, `JWT_REFRESH_TOKEN_TTL` | Optional duration overrides. Defaults are 15 minutes and 7 days, respectively. |
 | `JWT_SECURE_COOKIES` | Optional secure-cookie flag. Defaults to `true`. |
 
 Run `./mvnw clean package` from `backend` after setting the Maven paths. Maven's Spring context test uses the same backend environment and an already initialized PostgreSQL test database.
 
-Hibernate validates the schema on startup. Provision RDS with the schema for this release before starting the service. Use a separate pre-initialized database with `SPRING_PROFILES_ACTIVE=development` when loading the example records.
+Hibernate validates the schema on startup. Apply the schema listed in the [sample data setup](seed.md) before starting the service. Use `SPRING_PROFILES_ACTIVE=development` to load sample data in a pre-initialized development database.

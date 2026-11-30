@@ -3,7 +3,7 @@ package com.accenture.dhruv.healthdekho.policy.dto;
 import com.accenture.dhruv.healthdekho.product.model.PremiumFrequency;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.LocalDate;
 
 public record PolicyStatusResponse(
@@ -13,9 +13,9 @@ public record PolicyStatusResponse(
         String productCode,
         String policyName,
         String policyType,
-        int termMonths,
+        int termYears,
         String status,
-        Instant subscribedAt,
+        LocalDateTime subscribedAt,
         LocalDate startDate,
         LocalDate maturityDate,
         long daysUntilMaturity,

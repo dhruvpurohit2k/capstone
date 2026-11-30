@@ -2,32 +2,44 @@ package com.accenture.dhruv.healthdekho.auth.service;
 
 import com.accenture.dhruv.healthdekho.auth.dto.LoginRequest;
 import com.accenture.dhruv.healthdekho.auth.dto.LoginResponse;
-import com.accenture.dhruv.healthdekho.auth.dto.SignupRequest;
-import com.accenture.dhruv.healthdekho.auth.dto.SignupResponse;
 import com.accenture.dhruv.healthdekho.config.JwtConfig;
-import com.accenture.dhruv.healthdekho.customer.model.Customer;
-import com.accenture.dhruv.healthdekho.customer.service.CustomerService;
-import com.accenture.dhruv.healthdekho.exception.ApiException;
+import com.accenture.dhruv.healthdekho.customer.repository.CustomerRepository;
 import com.accenture.dhruv.healthdekho.exception.UnauthenticatedException;
-import org.springframework.http.HttpStatus;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 @Service
 public class AuthService {
 
     private static final String INVALID_CREDENTIALS = "Invalid email or password";
-    private final CustomerService customers;
+    private static final String INVALID_CONFIGURATION =
+            "CUSTOMER_PASSWORD_HASHES must be a JSON object mapping unique customer emails to bcrypt hashes";
+    private static final Pattern BCRYPT_HASH = Pattern.compile("\\$2[aby]\\$(?:0[4-9]|[12][0-9]|3[01])\\$[./A-Za-z0-9]{53}");
+
+    private final CustomerRepository customers;
+    private final Map<String, String> passwordHashes;
     private final PasswordEncoder passwords;
     private final JwtConfig jwt;
     private final String dummyHash;
 
-    public AuthService(CustomerService customers, PasswordEncoder passwords, JwtConfig jwt) {
+    public AuthService(CustomerRepository customers, PasswordEncoder passwords, JwtConfig jwt, ObjectMapper mapper,
+                       @Value("${app.auth.customer-password-hashes}") String configuredHashes) {
         this.customers = customers;
         this.passwords = passwords;
         this.jwt = jwt;
+        this.passwordHashes = readPasswordHashes(mapper, configuredHashes);
         this.dummyHash = passwords.encode("unused");
     }
 
@@ -35,40 +47,54 @@ public class AuthService {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new UnauthenticatedException("credentials", INVALID_CREDENTIALS);
         }
-        Customer customer = customers.findByEmail(request.email()).orElse(null);
-        String hash = customer == null ? dummyHash : customer.getPasswordHash();
-        if (hash.startsWith("{bcrypt}")) {
-            hash = hash.substring("{bcrypt}".length());
-        }
-        if (!passwords.matches(request.password(), hash) || customer == null || !"ACTIVE".equals(customer.getStatus())) {
+        String email = normalizeEmail(request.email());
+        String hash = passwordHashes.get(email);
+        if (!passwords.matches(request.password(), hash == null ? dummyHash : hash) || hash == null) {
             throw new UnauthenticatedException("credentials", INVALID_CREDENTIALS);
         }
+        var customer = customers.findByEmail(email)
+                .orElseThrow(() -> new UnauthenticatedException("credentials", INVALID_CREDENTIALS));
         return customer.getId();
     }
 
     public LoginResponse refresh(String refreshToken) {
         var customer = jwt.getRefreshCustomerId(refreshToken)
                 .flatMap(customers::findById)
-                .filter(account -> "ACTIVE".equals(account.getStatus()))
+                .filter(account -> passwordHashes.containsKey(normalizeEmail(account.getEmail())))
                 .orElseThrow(() -> new UnauthenticatedException("session", "Session expired. Sign in again."));
         return new LoginResponse(jwt.createToken(customer.getId()), "Bearer");
     }
 
-    public SignupResponse signup(SignupRequest request) {
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "password", "Password must fit within 72 UTF-8 bytes");
+    private static Map<String, String> readPasswordHashes(ObjectMapper mapper, String configuredHashes) {
+        if (configuredHashes.isBlank()) {
+            return Map.of();
         }
 
-        Customer customer = new Customer();
-        customer.setEmail(request.email());
-        customer.setPasswordHash(passwords.encode(request.password()));
-        customer.setFullName(request.fullName().trim());
-        customer.setDateOfBirth(request.dateOfBirth());
-        customer.setPhone(request.phone());
-        customer.setStatus("ACTIVE");
+        Map<String, String> supplied;
+        try {
+            supplied = mapper.readerFor(new TypeReference<Map<String, String>>() {})
+                    .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readValue(configuredHashes);
+        } catch (JsonProcessingException invalidJson) {
+            throw new IllegalArgumentException(INVALID_CONFIGURATION);
+        }
+        if (supplied == null) {
+            throw new IllegalArgumentException(INVALID_CONFIGURATION);
+        }
 
-        Customer saved = customers.create(customer);
-        return new SignupResponse(saved.getId(), saved.getEmail(), saved.getFullName(), saved.getDateOfBirth(),
-                saved.getPhone(), saved.getStatus());
+        Map<String, String> hashes = new HashMap<>();
+        supplied.forEach((key, hash) -> {
+            String email = normalizeEmail(key);
+            if (email.isBlank() || hash == null || !BCRYPT_HASH.matcher(hash).matches()
+                    || hashes.putIfAbsent(email, hash) != null) {
+                throw new IllegalArgumentException(INVALID_CONFIGURATION);
+            }
+        });
+        return Map.copyOf(hashes);
+    }
+
+    private static String normalizeEmail(String email) {
+        return email.strip().toLowerCase(Locale.ROOT);
     }
 }

@@ -33,6 +33,6 @@ export function previewPolicyRegistration(token: string, params: PolicyRegistrat
   return apiRequest({ url: '/policy/register/preview', params }, policyRegistrationPreviewResponseSchema, token)
 }
 
-export function registerPolicy(token: string, data: PolicyRegistrationRequest & { recommendationItemId?: number }) {
+export function registerPolicy(token: string, data: PolicyRegistrationRequest) {
   return apiRequest({ method: 'POST', url: '/policy/register', data }, policyRegistrationResponseSchema, token)
 }

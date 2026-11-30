@@ -4,8 +4,6 @@ import com.accenture.dhruv.healthdekho.auth.dto.CsrfResponse;
 import com.accenture.dhruv.healthdekho.auth.dto.LoginRequest;
 import com.accenture.dhruv.healthdekho.auth.dto.LoginResponse;
 import com.accenture.dhruv.healthdekho.auth.dto.LogoutResponse;
-import com.accenture.dhruv.healthdekho.auth.dto.SignupRequest;
-import com.accenture.dhruv.healthdekho.auth.dto.SignupResponse;
 import com.accenture.dhruv.healthdekho.auth.service.AuthService;
 import com.accenture.dhruv.healthdekho.common.ApiResponse;
 import com.accenture.dhruv.healthdekho.config.JwtConfig;
@@ -60,11 +58,5 @@ public class AuthController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.SET_COOKIE, jwt.clearRefreshCookie().toString())
                 .body(ApiResponse.success(HttpStatus.OK, new LogoutResponse("Signed out")));
-    }
-
-    @PostMapping("/signup")
-    public ResponseEntity<ApiResponse<SignupResponse>> signup(@Valid @RequestBody SignupRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(HttpStatus.CREATED, auth.signup(request)));
     }
 }

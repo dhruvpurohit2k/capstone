@@ -9,7 +9,7 @@ public record AvailablePolicyResponse(
         String productCode,
         String policyName,
         String policyType,
-        int termMonths,
+        int termYears,
         BigDecimal sumInsured,
         PremiumFrequency premiumFrequency,
         BigDecimal premiumAmount) {

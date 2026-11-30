@@ -8,9 +8,10 @@ public record PaymentHistoryItem(
         Long installmentId,
         String policyNumber,
         int installmentNumber,
+        String receiptNumber,
         String transactionReference,
         LocalDate paymentDate,
-        BigDecimal amountPaid,
-        BigDecimal penaltyAmount,
+        BigDecimal premiumPaid,
+        BigDecimal penaltyPaid,
         String paymentMethod) {
 }

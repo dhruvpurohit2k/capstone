@@ -5,6 +5,10 @@ export function formatCurrency(amount: number) {
   return currency.format(amount)
 }
 
+export function formatPolicyTerm(years: number) {
+  return years === 1 ? '1 year' : `${years} years`
+}
+
 export function formatDate(date: string) {
   return dateFormat.format(new Date(date + 'T00:00:00'))
 }

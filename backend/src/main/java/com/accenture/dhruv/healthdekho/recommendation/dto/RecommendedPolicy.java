@@ -5,16 +5,15 @@ import com.accenture.dhruv.healthdekho.product.model.PremiumFrequency;
 import java.math.BigDecimal;
 
 public record RecommendedPolicy(
-        Long recommendationItemId,
+        Long recommendationId,
         Long productId,
         String productCode,
         String policyName,
         String policyType,
-        int termMonths,
+        int termYears,
         BigDecimal sumInsured,
         PremiumFrequency premiumFrequency,
         BigDecimal premiumAmount,
-        int rank,
         String reason,
-        String suitability) {
+        String suitabilityDescription) {
 }

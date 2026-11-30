@@ -1,11 +1,11 @@
-import { formatCurrency, formatLabel } from './formatPolicy.ts'
+import { formatCurrency, formatLabel, formatPolicyTerm } from './formatPolicy.ts'
 import type { AvailablePolicy } from './schemas/policyResponses.ts'
 
 type Props<T extends AvailablePolicy> = {
   caption: string
   policies: T[]
   onRegister: (policy: T) => void
-  recommendation?: (policy: T) => { reason: string; suitability: string }
+  recommendation?: (policy: T) => { reason: string; suitabilityDescription: string }
 }
 
 export default function AvailablePolicyTable<T extends AvailablePolicy>({
@@ -41,14 +41,14 @@ export default function AvailablePolicyTable<T extends AvailablePolicy>({
                 <td>{policy.productCode}</td>
                 <th scope="row">{policy.policyName}</th>
                 <td>{formatLabel(policy.policyType)}</td>
-                <td>{policy.termMonths} months</td>
+                <td>{formatPolicyTerm(policy.termYears)}</td>
                 <td>{formatCurrency(policy.sumInsured)}</td>
                 <td>{formatLabel(policy.premiumFrequency)}</td>
                 <td>{formatCurrency(policy.premiumAmount)}</td>
                 {fit && (
                   <>
                     <td className="policy-recommendation-reason">{fit.reason}</td>
-                    <td>{formatLabel(fit.suitability)}</td>
+                    <td className="policy-recommendation-reason">{fit.suitabilityDescription}</td>
                   </>
                 )}
                 <td>

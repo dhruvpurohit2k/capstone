@@ -7,7 +7,7 @@ const paymentStatusSchema = z.enum(['PAID', 'PENDING', 'PARTIALLY_PAID', 'OVERDU
 const policyDetailsSchema = z.object({
   policyName: z.string().min(1),
   policyType: z.string().min(1),
-  termMonths: z.number().int().positive(),
+  termYears: z.number().int().positive(),
   premiumFrequency: premiumFrequencySchema,
   premiumAmount: z.number().positive(),
   sumInsured: z.number().positive(),
@@ -18,7 +18,7 @@ const subscribedPolicySchema = policyDetailsSchema.extend({
   policyNumber: z.string().min(1),
   startDate: z.iso.date(),
   maturityDate: z.iso.date(),
-  status: z.string().min(1),
+  status: z.enum(['ACTIVE', 'LAPSED', 'MATURED']).nullable(),
 })
 
 export const availablePolicySchema = policyDetailsSchema.extend({
@@ -45,6 +45,7 @@ const policyRegistrationPreviewSchema = availablePolicySchema.extend({
   dateOfBirth: z.iso.date(),
   email: z.email(),
   phone: z.string().min(1),
+  address: z.string().nullable(),
   startDate: z.iso.date(),
   maturityDate: z.iso.date(),
   installmentCount: z.number().int().positive(),
@@ -54,7 +55,7 @@ const policyRegistrationPreviewSchema = availablePolicySchema.extend({
 const policyRegistrationSchema = z.object({
   policyId: z.number().int().positive(),
   policyNumber: z.string().min(1),
-  status: z.string().min(1),
+  status: z.literal('ACTIVE'),
   message: z.string().min(1),
   details: policyRegistrationPreviewSchema,
 })

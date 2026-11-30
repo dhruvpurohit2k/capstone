@@ -2,12 +2,14 @@ package com.accenture.dhruv.healthdekho.premium.service;
 
 import com.accenture.dhruv.healthdekho.premium.dto.PaymentHistoryItem;
 import com.accenture.dhruv.healthdekho.premium.repository.PremiumPaymentRepository;
-import com.accenture.dhruv.healthdekho.seed.SeedCsv;
+import com.accenture.dhruv.healthdekho.premium.repository.PremiumPaymentRepository.InstallmentPremium;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class PremiumPaymentService {
@@ -25,22 +27,15 @@ public class PremiumPaymentService {
                     var installment = payment.getInstallment();
                     return new PaymentHistoryItem(payment.getId(), installment.getId(),
                             installment.getPolicy().getPolicyNumber(), installment.getInstallmentNumber(),
-                            payment.getTransactionReference(), payment.getPaymentDate(), payment.getAmountPaid(),
-                            payment.getPenaltyAmount(), payment.getPaymentMethod());
+                            payment.getReceiptNumber(), payment.getTransactionReference(), payment.getPaymentDate(),
+                            payment.getPremiumPaid(), payment.getPenaltyPaid(), payment.getPaymentMethod());
                 })
                 .toList();
     }
 
-    @Transactional
-    public void seed() {
-        List<Map<String, String>> rows = SeedCsv.read("premium_payment");
-        repository.lockForSeeding();
-        int inserted = 0;
-        for (Map<String, String> row : rows) {
-            inserted += repository.insertSeed(row);
-        }
-        if (inserted > 0) {
-            repository.advanceIdentity();
-        }
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> findPremiumPaidByInstallment(long policyId) {
+        return repository.sumPremiumByInstallment(policyId).stream()
+                .collect(Collectors.toMap(InstallmentPremium::getInstallmentId, InstallmentPremium::getPremiumPaid));
     }
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { logout } from '../../api/auth.ts'
 import { browsePolicies, getDueSum, getSubscribedPolicies, getUpcomingInstallments } from '../../api/policy.ts'
 import RecommendationPage from '../recommendation/RecommendationPage.tsx'
-import { formatCurrency, formatDate, formatLabel } from './formatPolicy.ts'
+import { formatCurrency, formatDate, formatLabel, formatPolicyTerm } from './formatPolicy.ts'
 import AvailablePolicyTable from './AvailablePolicyTable.tsx'
 import PolicyRegistrationPage from './PolicyRegistrationPage.tsx'
 import type { AvailablePolicy, SubscribedPolicy } from './schemas/policyResponses.ts'
@@ -17,7 +17,7 @@ type Props = {
 
 export default function PolicyWorkspace({ token, onSignOut }: Props) {
   const [section, setSection] = useState<Section>('Dashboard')
-  const [selection, setSelection] = useState<{ productId: number; recommendationItemId?: number } | null>(null)
+  const [selection, setSelection] = useState<number | null>(null)
   const [registeredProducts, setRegisteredProducts] = useState<number[]>([])
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
@@ -58,8 +58,9 @@ export default function PolicyWorkspace({ token, onSignOut }: Props) {
 
       <main className="workspace-content">
         {signOutError && <p className="error-list" role="alert">{signOutError}</p>}
-        {selection ? (
-          <PolicyRegistrationPage key={selection.productId} {...selection} token={token} onSignOut={onSignOut}
+        {selection !== null ? (
+          <PolicyRegistrationPage key={selection} productId={selection} token={token} onSignOut={onSignOut}
+            backLabel={`Back to ${section}`}
             onBack={() => setSelection(null)} onDashboard={() => selectSection('Dashboard')}
             onRegistered={(productId) => setRegisteredProducts((products) => [...products, productId])} />
         ) : (
@@ -68,14 +69,14 @@ export default function PolicyWorkspace({ token, onSignOut }: Props) {
             {section === 'Dashboard' && <PaymentSummary token={token} onSignOut={onSignOut} />}
             {section !== 'AI Recommendations' && (
               <PolicyList key={section} token={token} onSignOut={onSignOut} browse={section === 'Browse Policy'}
-                onRegister={(productId) => setSelection({ productId })} />
+                onRegister={setSelection} />
             )}
           </>
         )}
         {section === 'AI Recommendations' && (
           <div hidden={selection !== null}>
             <RecommendationPage token={token} onSignOut={onSignOut} registeredProducts={registeredProducts}
-              onRegister={(productId, recommendationItemId) => setSelection({ productId, recommendationItemId })} />
+              onRegister={setSelection} />
           </div>
         )}
       </main>
@@ -229,13 +230,13 @@ function SubscribedPolicyTable({ policies }: { policies: SubscribedPolicy[] }) {
               <td>{policy.policyNumber}</td>
               <th scope="row">{policy.policyName}</th>
               <td>{formatLabel(policy.policyType)}</td>
-              <td>{policy.termMonths} months</td>
+              <td>{formatPolicyTerm(policy.termYears)}</td>
               <td>{formatDate(policy.startDate)}</td>
               <td>{formatDate(policy.maturityDate)}</td>
               <td>{formatLabel(policy.premiumFrequency)}</td>
               <td>{formatCurrency(policy.premiumAmount)}</td>
               <td>{formatCurrency(policy.sumInsured)}</td>
-              <td><span className="policy-status">{formatLabel(policy.status)}</span></td>
+              <td><span className="policy-status">{policy.status ? formatLabel(policy.status) : 'Unknown'}</span></td>
             </tr>
           ))}
         </tbody>

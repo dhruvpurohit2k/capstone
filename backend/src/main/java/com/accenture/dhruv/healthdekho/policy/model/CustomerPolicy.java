@@ -11,7 +11,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -24,17 +23,14 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "customer_policy",
-        indexes = {
-                @Index(name = "idx_customer_policy_customer_id", columnList = "customer_id"),
-                @Index(name = "idx_customer_policy_status", columnList = "status")
-        },
-        uniqueConstraints = @UniqueConstraint(name = "uq_customer_policy_customer_product", columnNames = {"customer_id", "product_id"}))
-@Check(constraints = "maturity_date >= start_date AND premium_amount > 0 AND sum_insured > 0 AND total_premium_payable > 0")
+@Table(name = "customer_policies",
+        uniqueConstraints = @UniqueConstraint(name = "uk_customer_product", columnNames = {"customer_id", "product_id"}))
+@Check(constraints = "policy_maturity_date > policy_start_date AND policy_term_years > 0 AND premium_amount > 0 "
+        + "AND sum_insured > 0 AND total_premium_payable > 0 AND policy_status IN ('ACTIVE', 'LAPSED', 'MATURED')")
 @Getter
 @NoArgsConstructor
 @Setter
@@ -46,7 +42,7 @@ public class CustomerPolicy {
     @Column(name = "policy_id")
     private Long id;
 
-    @Column(name = "policy_number", nullable = false, unique = true)
+    @Column(name = "policy_number", nullable = false, unique = true, length = 40)
     private String policyNumber;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -57,30 +53,33 @@ public class CustomerPolicy {
     @JoinColumn(name = "product_id", nullable = false)
     private InsuranceProduct product;
 
-    @Column(name = "start_date", nullable = false)
+    @Column(name = "policy_start_date", nullable = false)
     private LocalDate startDate;
 
-    @Column(name = "maturity_date", nullable = false)
+    @Column(name = "policy_maturity_date", nullable = false)
     private LocalDate maturityDate;
 
+    @Column(name = "policy_term_years", nullable = false)
+    private int termYears;
+
     @Enumerated(EnumType.STRING)
-    @Column(name = "premium_frequency", nullable = false, length = 32)
+    @Column(name = "premium_frequency", nullable = false, length = 20)
     private PremiumFrequency premiumFrequency;
 
-    @Column(name = "premium_amount", nullable = false, precision = 19, scale = 2)
+    @Column(name = "premium_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal premiumAmount;
 
-    @Column(name = "sum_insured", nullable = false, precision = 19, scale = 2)
+    @Column(name = "sum_insured", nullable = false, precision = 15, scale = 2)
     private BigDecimal sumInsured;
 
-    @Column(name = "total_premium_payable", nullable = false, precision = 19, scale = 2)
+    @Column(name = "total_premium_payable", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalPremiumPayable;
 
-    @Column(name = "status", nullable = false, length = 32)
+    @Column(name = "policy_status", length = 20)
     private String status;
 
     @Setter(AccessLevel.NONE)
     @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt;
 }

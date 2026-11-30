@@ -9,10 +9,8 @@ import com.accenture.dhruv.healthdekho.product.repository.InsuranceProductReposi
 import com.accenture.dhruv.healthdekho.recommendation.dto.RecommendationRequest;
 import com.accenture.dhruv.healthdekho.recommendation.dto.RecommendationResponse;
 import com.accenture.dhruv.healthdekho.recommendation.dto.RecommendedPolicy;
-import com.accenture.dhruv.healthdekho.recommendation.model.AiRecommendationItem;
-import com.accenture.dhruv.healthdekho.recommendation.model.AiRecommendationRequest;
-import com.accenture.dhruv.healthdekho.recommendation.repository.AiRecommendationItemRepository;
-import com.accenture.dhruv.healthdekho.recommendation.repository.AiRecommendationRequestRepository;
+import com.accenture.dhruv.healthdekho.recommendation.model.PolicyRecommendation;
+import com.accenture.dhruv.healthdekho.recommendation.repository.PolicyRecommendationRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -30,21 +28,18 @@ import java.util.stream.Collectors;
 @Service
 public class PolicyRecommendationService {
 
-    private static final Set<String> SUITABILITY = Set.of("HIGH", "MEDIUM", "LOW");
     private final CustomerRepository customers;
     private final InsuranceProductRepository products;
-    private final AiRecommendationRequestRepository requests;
-    private final AiRecommendationItemRepository items;
+    private final PolicyRecommendationRepository recommendations;
     private final RecommendationModel model;
     private final TransactionTemplate transactions;
 
     public PolicyRecommendationService(CustomerRepository customers, InsuranceProductRepository products,
-                                       AiRecommendationRequestRepository requests, AiRecommendationItemRepository items,
+                                       PolicyRecommendationRepository recommendations,
                                        RecommendationModel model, TransactionTemplate transactions) {
         this.customers = customers;
         this.products = products;
-        this.requests = requests;
-        this.items = items;
+        this.recommendations = recommendations;
         this.model = model;
         this.transactions = transactions;
     }
@@ -54,8 +49,8 @@ public class PolicyRecommendationService {
                 && !StringUtils.hasText(input.insuranceGoals()) && !StringUtils.hasText(input.preferredPolicyType())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "preferences", "Fill in at least one recommendation field");
         }
-        var customer = customers.findById(customerId).filter(account -> "ACTIVE".equals(account.getStatus()))
-                .orElseThrow(() -> new UnauthenticatedException("Authorization", "An active customer is required"));
+        var customer = customers.findById(customerId)
+                .orElseThrow(() -> new UnauthenticatedException("Authorization", "A customer account is required"));
         LocalDate birthDate = customer.getDateOfBirth();
         LocalDate today = LocalDate.now();
         if (birthDate.isAfter(today) || (input.dateOfBirth() != null && !input.dateOfBirth().equals(birthDate))) {
@@ -64,53 +59,40 @@ public class PolicyRecommendationService {
         int age = Period.between(birthDate, today).getYears();
         var catalog = eligibleProducts(customerId, age).stream()
                 .map(product -> new AvailablePolicyResponse(product.getId(), product.getProductCode(),
-                        product.getPolicyName(), product.getPolicyType(), product.getTermMonths(),
+                        product.getPolicyName(), product.getPolicyType(), product.getTermYears(),
                         product.getSumInsured(), product.getPremiumFrequency(), product.getPremiumAmount()))
                 .toList();
+        if (catalog.isEmpty()) return new RecommendationResponse(age, List.of());
+
         Set<Long> offeredIds = catalog.stream().map(AvailablePolicyResponse::productId).collect(Collectors.toSet());
-        var choices = catalog.isEmpty() ? List.<RecommendationModel.Choice>of()
-                : model.recommend(age, input.insuranceGoals(), input.preferredTermMonths(), input.preferredPolicyType(), catalog);
+        var choices = model.recommend(age, input.insuranceGoals(), input.preferredTermMonths(), input.preferredPolicyType(), catalog);
+        if (choices.isEmpty()) return new RecommendationResponse(age, List.of());
 
         return transactions.execute(status -> {
             var available = eligibleProducts(customerId, age).stream()
                     .filter(product -> offeredIds.contains(product.getId()))
                     .collect(Collectors.toMap(InsuranceProduct::getId, Function.identity()));
-            AiRecommendationRequest request = new AiRecommendationRequest();
-            request.setCustomer(customer);
-            request.setCalculatedAge(age);
-            request.setInsuranceGoals(input.insuranceGoals());
-            request.setPreferredTerm(input.preferredTermMonths());
-            request.setPreferredPolicyType(input.preferredPolicyType());
-            request.setModelName(catalog.isEmpty() ? "not-invoked" : model.modelName());
-            request.setModelVersion(catalog.isEmpty() ? "not-invoked" : model.modelVersion());
-            request.setPromptVersion(RecommendationModel.PROMPT_VERSION);
-            requests.save(request);
-
             List<RecommendedPolicy> results = new ArrayList<>();
             Set<Long> seen = new HashSet<>();
             for (var choice : choices) {
                 if (results.size() == 5) break;
-                if (choice == null || choice.productId() == null || choice.reason() == null || choice.reason().isBlank()
-                        || choice.reason().length() > 600 || choice.suitability() == null || !SUITABILITY.contains(choice.suitability())) {
+                if (choice == null || choice.productId() == null || !StringUtils.hasText(choice.reason())
+                        || choice.reason().length() > 600 || !StringUtils.hasText(choice.suitabilityDescription())
+                        || choice.suitabilityDescription().length() > 300) {
                     continue;
                 }
                 InsuranceProduct product = available.get(choice.productId());
                 if (product == null || !seen.add(product.getId())) continue;
 
-                AiRecommendationItem item = new AiRecommendationItem();
-                item.setRecommendationRequest(request);
-                item.setProduct(product);
-                item.setRankOrder(results.size() + 1);
-                item.setRecommendationReason(choice.reason().trim());
-                item.setSuitability(choice.suitability());
-                items.save(item);
-
-                results.add(new RecommendedPolicy(item.getId(), product.getId(), product.getProductCode(),
-                        product.getPolicyName(), product.getPolicyType(), product.getTermMonths(), product.getSumInsured(),
-                        product.getPremiumFrequency(), product.getPremiumAmount(), item.getRankOrder(),
-                        item.getRecommendationReason(), item.getSuitability()));
+                var recommendation = recommendations.save(new PolicyRecommendation(customer, product,
+                        input.insuranceGoals(), age, choice.reason().strip(), choice.suitabilityDescription().strip(),
+                        model.auditModelName()));
+                results.add(new RecommendedPolicy(recommendation.getId(), product.getId(), product.getProductCode(),
+                        product.getPolicyName(), product.getPolicyType(), product.getTermYears(), product.getSumInsured(),
+                        product.getPremiumFrequency(), product.getPremiumAmount(),
+                        recommendation.getRecommendationReason(), recommendation.getSuitabilityDescription()));
             }
-            return new RecommendationResponse(request.getId(), age, results);
+            return new RecommendationResponse(age, results);
         });
     }
 

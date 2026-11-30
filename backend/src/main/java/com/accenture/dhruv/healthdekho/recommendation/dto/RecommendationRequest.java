@@ -8,7 +8,7 @@ import java.time.LocalDate;
 
 public record RecommendationRequest(
         @PastOrPresent LocalDate dateOfBirth,
-        @Size(max = 1000) String insuranceGoals,
+        @Size(max = 500) String insuranceGoals,
         @Positive Integer preferredTermMonths,
-        @Size(max = 32) String preferredPolicyType) {
+        @Size(max = 50) String preferredPolicyType) {
 }

@@ -16,7 +16,6 @@ import com.accenture.dhruv.healthdekho.premium.model.PremiumInstallment;
 import com.accenture.dhruv.healthdekho.premium.repository.PremiumInstallmentRepository;
 import com.accenture.dhruv.healthdekho.premium.service.PremiumPaymentService;
 import com.accenture.dhruv.healthdekho.product.repository.InsuranceProductRepository;
-import com.accenture.dhruv.healthdekho.seed.SeedCsv;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +25,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 
 @Service
@@ -58,7 +56,7 @@ public class CustomerPolicyService {
                 .map(policy -> {
                     var product = policy.getProduct();
                     return new SubscribedPolicyResponse(policy.getId(), policy.getPolicyNumber(),
-                            product.getPolicyName(), product.getPolicyType(), product.getTermMonths(),
+                            product.getPolicyName(), product.getPolicyType(), policy.getTermYears(),
                             policy.getStartDate(), policy.getMaturityDate(), policy.getPremiumFrequency(),
                             policy.getPremiumAmount(), policy.getSumInsured(), policy.getStatus());
                 })
@@ -68,11 +66,10 @@ public class CustomerPolicyService {
     @Transactional(readOnly = true)
     public List<AvailablePolicyResponse> findAvailable(long customerId) {
         customers.findById(customerId)
-                .filter(account -> "ACTIVE".equals(account.getStatus()))
-                .orElseThrow(() -> new UnauthenticatedException("Authorization", "An active customer is required"));
+                .orElseThrow(() -> new UnauthenticatedException("Authorization", "A customer account is required"));
         return products.findAvailableForCustomer(customerId).stream()
                 .map(product -> new AvailablePolicyResponse(product.getId(), product.getProductCode(),
-                        product.getPolicyName(), product.getPolicyType(), product.getTermMonths(),
+                        product.getPolicyName(), product.getPolicyType(), product.getTermYears(),
                         product.getSumInsured(), product.getPremiumFrequency(), product.getPremiumAmount()))
                 .toList();
     }
@@ -126,10 +123,12 @@ public class CustomerPolicyService {
         BigDecimal amountDue = totalPaid;
         BigDecimal overdueAmount = totalPaid;
 
+        var paidPremium = payments.findPremiumPaidByInstallment(policyId);
         for (PremiumInstallment installment : installments.findByPolicyId(policyId)) {
             BigDecimal paid = installment.getPaidAmount();
             totalPaid = totalPaid.add(paid);
-            principalPaid = principalPaid.add(paid.min(installment.getScheduledAmount()));
+            principalPaid = principalPaid.add(paidPremium.getOrDefault(installment.getId(), paid)
+                    .min(installment.getScheduledAmount()));
             totalPenalty = totalPenalty.add(installment.getAssessedPenaltyAmount());
 
             if (OPEN_STATUSES.contains(installment.getPaymentStatus())
@@ -147,7 +146,7 @@ public class CustomerPolicyService {
 
         long daysUntilMaturity = Math.max(0, ChronoUnit.DAYS.between(today, policy.getMaturityDate()));
         return new PolicyStatusResponse(policy.getId(), policy.getPolicyNumber(), product.getId(),
-                product.getProductCode(), product.getPolicyName(), product.getPolicyType(), product.getTermMonths(),
+                product.getProductCode(), product.getPolicyName(), product.getPolicyType(), policy.getTermYears(),
                 policy.getStatus(), policy.getCreatedAt(), policy.getStartDate(), policy.getMaturityDate(),
                 daysUntilMaturity, policy.getPremiumFrequency(), policy.getPremiumAmount(), policy.getSumInsured(),
                 totalPremium, totalPaid, totalPremium.subtract(principalPaid).max(BigDecimal.ZERO),
@@ -156,27 +155,15 @@ public class CustomerPolicyService {
 
     private DueInstallmentResponse toDueResponse(PremiumInstallment installment, LocalDate today) {
         boolean overdue = today.isAfter(installment.getGracePeriodEndDate());
-        BigDecimal principalDue = installment.getScheduledAmount().subtract(installment.getPaidAmount());
+        BigDecimal unpaidPremium = installment.getScheduledAmount().subtract(installment.getPaidAmount()).max(BigDecimal.ZERO);
         BigDecimal penalty = installment.getAssessedPenaltyAmount();
         if (overdue && penalty.signum() == 0) {
-            penalty = principalDue.multiply(LATE_PENALTY_RATE).setScale(2, RoundingMode.HALF_UP);
+            penalty = unpaidPremium.multiply(LATE_PENALTY_RATE).setScale(2, RoundingMode.HALF_UP);
         }
+        BigDecimal amountDue = installment.getScheduledAmount().add(penalty).subtract(installment.getPaidAmount());
         return new DueInstallmentResponse(installment.getId(), installment.getPolicy().getPolicyNumber(),
                 installment.getInstallmentNumber(), installment.getDueDate(), installment.getGracePeriodEndDate(),
                 installment.getPaymentStatus(), overdue, installment.getScheduledAmount(), installment.getPaidAmount(),
-                penalty, principalDue.add(penalty));
-    }
-
-    @Transactional
-    public void seed() {
-        List<Map<String, String>> rows = SeedCsv.read("customer_policy");
-        repository.lockForSeeding();
-        int inserted = 0;
-        for (Map<String, String> row : rows) {
-            inserted += repository.insertSeed(row);
-        }
-        if (inserted > 0) {
-            repository.advanceIdentity();
-        }
+                penalty, amountDue.max(BigDecimal.ZERO));
     }
 }

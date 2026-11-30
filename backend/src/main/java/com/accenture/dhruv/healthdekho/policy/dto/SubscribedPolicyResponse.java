@@ -10,7 +10,7 @@ public record SubscribedPolicyResponse(
         String policyNumber,
         String policyName,
         String policyType,
-        int termMonths,
+        int termYears,
         LocalDate startDate,
         LocalDate maturityDate,
         PremiumFrequency premiumFrequency,

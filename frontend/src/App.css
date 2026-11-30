@@ -24,16 +24,6 @@
 
 .auth-panel { display: grid; align-items: center; justify-items: center; padding: 3rem 2rem; background: var(--surface); }
 .auth-card { width: min(100%, 26rem); }
-.auth-switch {
-  display: inline-flex;
-  padding: .25rem;
-  margin-bottom: 2rem;
-  gap: .2rem;
-  border-radius: .65rem;
-  background: var(--tint);
-}
-.auth-switch button { border: 0; padding: .48rem .95rem; background: transparent; color: var(--muted); border-radius: .45rem; font-weight: 650; }
-.auth-switch button[aria-pressed='true'] { background: var(--surface); color: var(--red-ink); }
 .auth-card h2, .workspace-content h1 { font-size: clamp(2rem, 4vw, 2.75rem); letter-spacing: -.055em; line-height: 1.15; }
 .muted { color: var(--muted); margin-top: .55rem; }
 .auth-form { display: grid; gap: 1rem; margin-top: 1.5rem; }
@@ -56,10 +46,8 @@
 .primary-button:hover:not(:disabled), .signout:hover:not(:disabled) {
   background: var(--red-ink);
 }
-.error-list, .notice { margin: 1rem 0 0; padding: .7rem .9rem; border-radius: .55rem; font-size: .9rem; }
-.error-list { background: var(--red-tint); color: var(--red-ink); }
+.error-list { margin: 1rem 0 0; padding: .7rem .9rem; border-radius: .55rem; font-size: .9rem; background: var(--red-tint); color: var(--red-ink); }
 ul.error-list { padding-left: 1.9rem; }
-.notice { background: var(--tint); color: var(--ink); }
 
 .workspace { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: 100svh; }
 .sidebar { display: flex; flex-direction: column; gap: 2.2rem; padding: 1.5rem 1.15rem; background: var(--surface); border-inline-end: 1px solid var(--border); }

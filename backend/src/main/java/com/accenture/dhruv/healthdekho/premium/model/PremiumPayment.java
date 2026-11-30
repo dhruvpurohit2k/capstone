@@ -6,7 +6,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -18,16 +17,12 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Immutable;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "premium_payment",
-        indexes = {
-                @Index(name = "idx_premium_payment_installment_id", columnList = "installment_id"),
-                @Index(name = "idx_premium_payment_payment_date", columnList = "payment_date")
-        })
-@Check(constraints = "amount_paid > 0 AND penalty_amount >= 0")
+@Table(name = "premium_payments")
+@Check(constraints = "premium_paid > 0 AND penalty_paid >= 0")
 @Immutable
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -42,22 +37,25 @@ public class PremiumPayment {
     @JoinColumn(name = "installment_id", nullable = false)
     private PremiumInstallment installment;
 
-    @Column(name = "transaction_reference", nullable = false, unique = true)
+    @Column(name = "receipt_number", nullable = false, length = 50)
+    private String receiptNumber;
+
+    @Column(name = "transaction_reference", unique = true, length = 100)
     private String transactionReference;
 
     @Column(name = "payment_date", nullable = false)
     private LocalDate paymentDate;
 
-    @Column(name = "amount_paid", nullable = false, precision = 19, scale = 2)
-    private BigDecimal amountPaid;
+    @Column(name = "premium_paid", nullable = false, precision = 15, scale = 2)
+    private BigDecimal premiumPaid;
 
-    @Column(name = "penalty_amount", nullable = false, precision = 19, scale = 2)
-    private BigDecimal penaltyAmount;
+    @Column(name = "penalty_paid", precision = 15, scale = 2)
+    private BigDecimal penaltyPaid;
 
-    @Column(name = "payment_method", nullable = false, length = 32)
+    @Column(name = "payment_method", length = 30)
     private String paymentMethod;
 
     @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt;
 }

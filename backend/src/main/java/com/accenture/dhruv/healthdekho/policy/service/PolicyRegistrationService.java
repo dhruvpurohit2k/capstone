@@ -16,8 +16,6 @@ import com.accenture.dhruv.healthdekho.premium.repository.PremiumInstallmentRepo
 import com.accenture.dhruv.healthdekho.product.model.InsuranceProduct;
 import com.accenture.dhruv.healthdekho.product.model.PremiumFrequency;
 import com.accenture.dhruv.healthdekho.product.repository.InsuranceProductRepository;
-import com.accenture.dhruv.healthdekho.recommendation.model.AiRecommendationItem;
-import com.accenture.dhruv.healthdekho.recommendation.repository.AiRecommendationItemRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,16 +34,13 @@ public class PolicyRegistrationService {
     private final InsuranceProductRepository products;
     private final CustomerPolicyRepository policies;
     private final PremiumInstallmentRepository installments;
-    private final AiRecommendationItemRepository recommendationItems;
 
     public PolicyRegistrationService(CustomerRepository customers, InsuranceProductRepository products,
-                                     CustomerPolicyRepository policies, PremiumInstallmentRepository installments,
-                                     AiRecommendationItemRepository recommendationItems) {
+                                     CustomerPolicyRepository policies, PremiumInstallmentRepository installments) {
         this.customers = customers;
         this.products = products;
         this.policies = policies;
         this.installments = installments;
-        this.recommendationItems = recommendationItems;
     }
 
     @Transactional(readOnly = true)
@@ -58,15 +53,10 @@ public class PolicyRegistrationService {
         Customer customer = findCustomer(customerId);
         InsuranceProduct product = findProduct(request.productId());
         PolicyRegistrationPreview details = calculate(customer, product, request.startDate());
-        AiRecommendationItem recommendation = null;
-        if (request.recommendationItemId() != null) {
-            recommendation = recommendationItems.findForRegistration(request.recommendationItemId(), customerId, product.getId())
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "recommendationItemId", "Recommendation was not found"));
-        }
 
         String numberPrefix = String.format(Locale.ROOT, "HDP-%04d-", details.startDate().getYear());
         long policyId = policies.insertRegisteredPolicy(numberPrefix, customerId, product.getId(),
-                        details.startDate(), details.maturityDate(), details.premiumFrequency().name(),
+                        details.startDate(), details.maturityDate(), details.termYears(), details.premiumFrequency().name(),
                         details.premiumAmount(), details.sumInsured(), details.totalPremiumPayable())
                 .orElseThrow(this::duplicatePolicy);
         CustomerPolicy policy = policies.getReferenceById(policyId);
@@ -77,7 +67,6 @@ public class PolicyRegistrationService {
                         details.startDate().plusMonths((long) index * monthsBetweenPayments)))
                 .toList();
         installments.saveAll(schedule);
-        if (recommendation != null) recommendation.setSelectedForRegistration(true);
 
         return new PolicyRegistrationResponse(policy.getId(), policy.getPolicyNumber(), policy.getStatus(),
                 "Policy registered successfully", details);
@@ -105,31 +94,32 @@ public class PolicyRegistrationService {
             throw new PolicyEligibilityException();
         }
 
-        int term = product.getTermMonths();
-        if (term <= 0 || product.getPremiumAmount().signum() <= 0 || product.getSumInsured().signum() <= 0) {
+        int termYears = product.getTermYears();
+        if (termYears <= 0 || product.getPremiumAmount().signum() <= 0 || product.getSumInsured().signum() <= 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "productId", "Product term, premium and sum insured must be positive");
         }
         int frequency = frequencyMonths(product.getPremiumFrequency());
-        int count = Math.ceilDiv(term, frequency);
+        int count;
         LocalDate maturity;
         try {
-            maturity = start.plusMonths(term).minusDays(1);
+            count = Math.toIntExact((termYears * 12L) / frequency);
+            maturity = start.plusYears(termYears);
             LocalDate lastGraceEnd = start.plusMonths((long) (count - 1) * frequency).plusMonths(1);
-            if (maturity.isBefore(start) || maturity.getYear() > 9999 || lastGraceEnd.getYear() > 9999) {
+            if (!maturity.isAfter(start) || maturity.getYear() > 9999 || lastGraceEnd.getYear() > 9999) {
                 throw new DateTimeException("Policy dates are outside the supported range");
             }
-        } catch (DateTimeException error) {
+        } catch (DateTimeException | ArithmeticException error) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "startDate", "Policy dates are outside the supported range");
         }
 
         BigDecimal total = product.getPremiumAmount().multiply(BigDecimal.valueOf(count));
-        if (total.precision() > 19) {
+        if (total.precision() > 15) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "productId", "Total premium exceeds the supported amount");
         }
 
         return new PolicyRegistrationPreview(product.getId(), product.getProductCode(), customer.getFullName(),
-                birthDate, customer.getEmail(), customer.getPhone(), product.getPolicyName(), product.getPolicyType(),
-                term, start, maturity, product.getPremiumFrequency(), product.getPremiumAmount(),
+                birthDate, customer.getEmail(), customer.getPhone(), customer.getAddress(), product.getPolicyName(),
+                product.getPolicyType(), termYears, start, maturity, product.getPremiumFrequency(), product.getPremiumAmount(),
                 product.getSumInsured(), count, total);
     }
 
@@ -144,8 +134,8 @@ public class PolicyRegistrationService {
     }
 
     private Customer findCustomer(long id) {
-        return customers.findById(id).filter(customer -> "ACTIVE".equals(customer.getStatus()))
-                .orElseThrow(() -> new UnauthenticatedException("Authorization", "An active customer is required"));
+        return customers.findById(id)
+                .orElseThrow(() -> new UnauthenticatedException("Authorization", "A customer account is required"));
     }
 
     private InsuranceProduct findProduct(long id) {
