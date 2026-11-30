@@ -85,6 +85,41 @@ class PolicyRecommendationServiceTests {
     }
 
     @Test
+    void acceptsPolicyTypeAsTheOnlyPreference() {
+        var request = new RecommendationRequest(null, null, null, "HEALTH");
+        when(products.findAvailableForCustomer(CUSTOMER_ID)).thenReturn(List.of(product(1L)));
+        when(model.recommend(eq(34), eq(null), eq(null), eq("HEALTH"), anyList())).thenReturn(List.of());
+
+        assertThat(service.recommend(CUSTOMER_ID, request).recommendations()).isEmpty();
+
+        verify(model).recommend(eq(34), eq(null), eq(null), eq("HEALTH"), anyList());
+    }
+
+    @Test
+    void acceptsSuppliedBirthDateWhenItMatchesTheAccount() {
+        var request = new RecommendationRequest(birthDate, null, null, null);
+        when(products.findAvailableForCustomer(CUSTOMER_ID)).thenReturn(List.of());
+
+        assertThat(service.recommend(CUSTOMER_ID, request).recommendations()).isEmpty();
+
+        verify(products).findAvailableForCustomer(CUSTOMER_ID);
+    }
+
+    @Test
+    void rejectsFutureBirthDateOnTheAccountBeforeFetchingProducts() {
+        var customer = new Customer();
+        customer.setDateOfBirth(LocalDate.now().plusDays(1));
+        when(customers.findById(CUSTOMER_ID)).thenReturn(Optional.of(customer));
+
+        assertThatThrownBy(() -> service.recommend(CUSTOMER_ID, GOAL_REQUEST))
+                .isInstanceOfSatisfying(ApiException.class, error -> {
+                    assertThat(error.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(error).hasMessage("Use the date of birth on your account");
+                });
+        verifyNoInteractions(products, model, recommendations);
+    }
+
+    @Test
     void returnsAnEmptyResultWhenTheProviderHasNoRecommendations() {
         when(products.findAvailableForCustomer(CUSTOMER_ID)).thenReturn(List.of(product(1L)));
         when(model.recommend(eq(34), eq(GOALS), eq(null), eq(null), anyList())).thenReturn(List.of());

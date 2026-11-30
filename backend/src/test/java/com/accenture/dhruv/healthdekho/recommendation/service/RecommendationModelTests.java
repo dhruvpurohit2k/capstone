@@ -26,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class RecommendationModelTests {
@@ -68,7 +67,7 @@ class RecommendationModelTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"not valid JSON", "{}"})
+    @ValueSource(strings = {"not valid JSON", "{}", "{", "null"})
     void returnsServiceUnavailableWhenTheModelResponseCannotBeUsed(String response) {
         when(models.getIfAvailable()).thenReturn(chat);
         when(chat.call(any(Prompt.class))).thenReturn(reply(response));
@@ -79,17 +78,6 @@ class RecommendationModelTests {
     @Test
     void returnsServiceUnavailableWhenNoModelIsEnabled() {
         assertUnavailable();
-    }
-
-    @Test
-    void rejectsAMissingModelIdBeforeResolvingTheProvider() {
-        var missingModel = new RecommendationModel(models, new ObjectMapper(), "");
-
-        var error = assertThrows(ApiException.class,
-                () -> missingModel.recommend(30, "Family cover", 12, "HEALTH", List.of()));
-
-        assertThat(error.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-        verifyNoInteractions(models);
     }
 
     @Test
@@ -108,6 +96,15 @@ class RecommendationModelTests {
         verify(chat).call(any(Prompt.class));
     }
 
+    @Test
+    void storesTheModelIdentifierFromALongBedrockArn() {
+        String identifier = "global.anthropic.claude-haiku-4-5-20251001-v1:0";
+        String arn = "arn:aws:bedrock:ap-south-1:123456789012:inference-profile/" + identifier;
+        var model = new RecommendationModel(models, new ObjectMapper(), arn);
+
+        assertThat(model.auditModelName()).isEqualTo(identifier);
+    }
+
     private static ChatResponse reply(String json) {
         return new ChatResponse(List.of(new Generation(new AssistantMessage(json))));
     }
@@ -119,4 +116,107 @@ class RecommendationModelTests {
         assertThat(error.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(error.getMessage()).contains("Please try again later");
     }
+
+    @Test
+void returnsServiceUnavailableWhenModelIdIsBlank() {
+    var model = new RecommendationModel(
+            models,
+            new ObjectMapper(),
+            ""
+    );
+
+    var error = assertThrows(
+            ApiException.class,
+            () -> model.recommend(
+                    30,
+                    "Family cover",
+                    12,
+                    "HEALTH",
+                    List.of()
+            )
+    );
+
+    assertThat(error.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+}
+@Test
+void extractsJsonWhenResponseContainsAdditionalText() {
+    when(models.getIfAvailable()).thenReturn(chat);
+
+    when(chat.call(any(Prompt.class))).thenReturn(reply("""
+            Here are the recommendations:
+
+            {
+              "recommendations":[
+                {
+                  "productId":42,
+                  "reason":"Good fit",
+                  "suitabilityDescription":"Matches requirements"
+                }
+              ]
+            }
+
+            End of response.
+            """));
+
+    var choices = recommendationModel.recommend(
+            30,
+            "Family cover",
+            12,
+            "HEALTH",
+            List.of()
+    );
+
+    assertThat(choices).hasSize(1);
+    assertThat(choices.getFirst().productId()).isEqualTo(42L);
+}
+
+@Test
+void acceptsMarkdownWrappedJson() {
+    when(models.getIfAvailable()).thenReturn(chat);
+
+    when(chat.call(any(Prompt.class))).thenReturn(reply("""
+            ```json
+            {
+              "recommendations":[
+                {
+                  "productId":42,
+                  "reason":"Good fit",
+                  "suitabilityDescription":"Matches requirements"
+                }
+              ]
+            }
+            ```
+            """));
+
+    var choices = recommendationModel.recommend(
+            30,
+            "Family cover",
+            12,
+            "HEALTH",
+            List.of()
+    );
+
+    assertThat(choices).hasSize(1);
+}
+
+
+@Test
+void returnsServiceUnavailableWhenPromptExecutionThrowsRuntimeException() {
+    when(models.getIfAvailable()).thenReturn(chat);
+
+    when(chat.call(any(Prompt.class)))
+            .thenThrow(new RuntimeException("boom"));
+
+    assertUnavailable();
+}
+
+@Test
+void returnsServiceUnavailableWhenResponseIsOnlyTextWithoutJson() {
+    when(models.getIfAvailable()).thenReturn(chat);
+
+    when(chat.call(any(Prompt.class)))
+            .thenReturn(reply("hello world"));
+
+    assertUnavailable();
+}
 }

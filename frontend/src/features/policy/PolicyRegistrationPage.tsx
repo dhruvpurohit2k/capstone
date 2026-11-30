@@ -34,9 +34,12 @@ export default function PolicyRegistrationPage({
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<RegistrationError | null>(null)
   const [registered, setRegistered] = useState<PolicyRegistration | null>(null)
+  const [dateValidationError, setDateValidationError] = useState<string | null>(null)
+  const today = new Date()
+  const localToday = new Date(today.getTime() - today.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 
   useEffect(() => {
-    if (startDate === '') return
+    if (startDate === '' || dateValidationError) return
     let active = true
 
     function showError(error: RegistrationError, retryable: boolean) {
@@ -58,18 +61,18 @@ export default function PolicyRegistrationPage({
     })
 
     return () => { active = false }
-  }, [productId, token, startDate, attempt, onSignOut])
+  }, [productId, token, startDate, attempt, onSignOut, dateValidationError])
 
   const details = quote?.details
   const matchingQuote = quote?.requestedStart === startDate && quote.attempt === attempt ? quote : null
   const currentQuote = matchingQuote?.error ? undefined : matchingQuote?.details
-  const loading = startDate !== '' && !matchingQuote
+  const loading = startDate !== '' && !dateValidationError && !matchingQuote
   const error = submitError ?? matchingQuote?.error
-  const dateError = error?.fieldName === 'startDate' ? error.message : undefined
+  const dateError = dateValidationError ?? (error?.fieldName === 'startDate' ? error.message : undefined)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!currentQuote || submitting) return
+    if (!currentQuote || submitting || dateValidationError) return
     setSubmitting(true)
     setSubmitError(null)
 
@@ -156,10 +159,14 @@ export default function PolicyRegistrationPage({
           </>
         )}
         <label className="registration-date">Policy start date
-          <input name="startDate" type="date" required disabled={submitting} value={startDate ?? details?.startDate ?? ''}
+          <input name="startDate" type="date" required min={localToday} disabled={submitting} value={startDate ?? details?.startDate ?? ''}
             aria-invalid={Boolean(dateError)} aria-describedby={dateError ? 'registration-date-error' : undefined}
             onChange={(event) => {
-              setStartDate(event.target.value)
+              const selectedDate = event.target.value
+              setStartDate(selectedDate)
+              setDateValidationError(selectedDate && selectedDate < localToday
+                ? 'Policy start date cannot be in the past'
+                : null)
               setAttempt((value) => value + 1)
               setSubmitError(null)
             }} />

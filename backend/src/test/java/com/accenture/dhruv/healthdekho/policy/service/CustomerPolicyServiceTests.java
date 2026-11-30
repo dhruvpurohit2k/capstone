@@ -120,6 +120,20 @@ class CustomerPolicyServiceTests {
     }
 
     @Test
+    void retainsAssessedPenaltyAndExcludesSettledInstallmentFromAmountDue() {
+        var late = installment(1, TODAY.minusMonths(2), PaymentStatus.OVERDUE, "20.00", "7.00");
+        var settled = installment(2, TODAY.minusMonths(2), PaymentStatus.PARTIALLY_PAID, "100.00", "0.00");
+        when(policies.findOwnedPolicy(CUSTOMER_ID, POLICY_ID)).thenReturn(Optional.of(policy));
+        when(installments.findByPolicyId(POLICY_ID)).thenReturn(List.of(late, settled));
+
+        var status = service.findStatus(CUSTOMER_ID, POLICY_ID, TODAY);
+
+        assertThat(status.amountDue()).isEqualByComparingTo("87.00");
+        assertThat(status.overdueAmount()).isEqualByComparingTo("87.00");
+        assertThat(status.outstandingBalance()).isEqualByComparingTo("287.00");
+    }
+
+    @Test
     void rejectsRequestsForMissingCustomersAndPolicies() {
         assertThatThrownBy(() -> service.findAvailable(999L)).isInstanceOfSatisfying(ApiException.class,
                 error -> assertThat(error.status()).isEqualTo(HttpStatus.UNAUTHORIZED));

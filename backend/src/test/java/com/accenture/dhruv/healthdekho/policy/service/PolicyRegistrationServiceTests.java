@@ -33,7 +33,7 @@ import static org.springframework.test.util.ReflectionTestUtils.setField;
 
 class PolicyRegistrationServiceTests {
 
-    private static final LocalDate START = LocalDate.of(2027, 1, 31);
+    private static final LocalDate START = LocalDate.now().plusYears(1).withMonth(1).withDayOfMonth(31);
     private static final BigDecimal PREMIUM = new BigDecimal("125.00");
     private static final BigDecimal SUM_INSURED = new BigDecimal("50000.00");
 
@@ -84,16 +84,16 @@ class PolicyRegistrationServiceTests {
         var request = new PolicyRegistrationRequest(18L, START);
         var policy = new CustomerPolicy();
         setField(policy, "id", 205L);
-        policy.setPolicyNumber("HDP-2027-205");
+        policy.setPolicyNumber("HDP-" + START.getYear() + "-205");
         policy.setPremiumAmount(PREMIUM);
         policy.setStatus("ACTIVE");
-        when(policies.insertRegisteredPolicy("HDP-2027-", 42L, 18L, START, START.plusYears(1), 1,
+        when(policies.insertRegisteredPolicy("HDP-" + START.getYear() + "-", 42L, 18L, START, START.plusYears(1), 1,
                 "MONTHLY", PREMIUM, SUM_INSURED, new BigDecimal("1500.00"))).thenReturn(Optional.of(205L));
         when(policies.getReferenceById(205L)).thenReturn(policy);
 
         var response = service.register(42L, request);
 
-        assertThat(response.policyNumber()).isEqualTo("HDP-2027-205");
+        assertThat(response.policyNumber()).isEqualTo("HDP-" + START.getYear() + "-205");
         assertThat(response.status()).isEqualTo("ACTIVE");
         var captured = ArgumentCaptor.<Iterable<PremiumInstallment>>captor();
         verify(installments).saveAll(captured.capture());
@@ -147,13 +147,75 @@ class PolicyRegistrationServiceTests {
     }
 
     @Test
-    void rejectsInvalidPremiumOrTotalOutsideDatabasePrecision() {
-        var request = new PolicyRegistrationRequest(18L, START);
-        product.setPremiumAmount(BigDecimal.ZERO);
-        assertStatus(() -> service.preview(42L, request), HttpStatus.BAD_REQUEST);
+    void rejectsPastPolicyStartDate() {
+        LocalDate pastDate = LocalDate.now().minusDays(1);
 
+        assertThatThrownBy(() -> service.preview(42L, new PolicyRegistrationRequest(18L, pastDate)))
+                .isInstanceOfSatisfying(ApiException.class, error -> {
+                    assertThat(error.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(error.getMessage()).isEqualTo("Policy start date cannot be in the past");
+                });
+        assertThatThrownBy(() -> service.register(42L, new PolicyRegistrationRequest(18L, pastDate)))
+                .isInstanceOfSatisfying(ApiException.class, error -> {
+                    assertThat(error.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(error.getMessage()).isEqualTo("Policy start date cannot be in the past");
+                });
+    }
+
+    @Test
+    void allowsPolicyStartDateToday() {
+        assertThat(service.preview(42L, new PolicyRegistrationRequest(18L, LocalDate.now())).startDate())
+                .isEqualTo(LocalDate.now());
+    }
+
+    @Test
+    void rejectsMissingOrFutureBirthDate() {
+        var request = new PolicyRegistrationRequest(18L, START);
+        customer.setDateOfBirth(null);
+        assertBadRequest(request, "Customer date of birth must be valid");
+
+        customer.setDateOfBirth(LocalDate.now().plusDays(1));
+        assertBadRequest(request, "Customer date of birth must be valid");
+    }
+
+    @Test
+    void rejectsStartDateBeyondSupportedYear() {
+        assertBadRequest(new PolicyRegistrationRequest(18L, LocalDate.of(10_000, 1, 1)),
+                "Policy start date is outside the supported range");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 125.00, 50000.00", "1, 0.00, 50000.00", "1, 125.00, 0.00"})
+    void rejectsNonPositiveTermPremiumAndCoverage(int term, BigDecimal premium, BigDecimal sumInsured) {
+        product.setTermYears(term);
+        product.setPremiumAmount(premium);
+        product.setSumInsured(sumInsured);
+
+        assertBadRequest(new PolicyRegistrationRequest(18L, START),
+                "Product term, premium and sum insured must be positive");
+    }
+
+    @Test
+    void rejectsMaturityDateBeyondSupportedYear() {
+        product.setTermYears(10_000 - START.getYear());
+
+        assertBadRequest(new PolicyRegistrationRequest(18L, START), "Policy dates are outside the supported range");
+    }
+
+    @Test
+    void rejectsTotalPremiumThatExceedsDatabasePrecision() {
         product.setPremiumAmount(new BigDecimal("9999999999999.99"));
-        assertStatus(() -> service.preview(42L, request), HttpStatus.BAD_REQUEST);
+
+        assertBadRequest(new PolicyRegistrationRequest(18L, START), "Total premium exceeds the supported amount");
+    }
+
+    private void assertBadRequest(PolicyRegistrationRequest request, String message) {
+        assertThatThrownBy(() -> service.preview(42L, request))
+                .isInstanceOfSatisfying(ApiException.class, error -> {
+                    assertThat(error.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(error).hasMessage(message);
+                });
+        verifyNoInteractions(installments);
     }
 
     private static void assertStatus(Runnable call, HttpStatus expected) {

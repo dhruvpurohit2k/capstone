@@ -23,7 +23,7 @@ spring:
           options:
             model: ${BEDROCK_CONVERSE_MODEL:}
             # temperature: ${BEDROCK_TEMPERATURE}
-            # max-tokens: ${BEDROCK_MAX_TOKENS:1}
+            max-tokens: ${BEDROCK_MAX_TOKENS:2560}
 
 app:
   auth:

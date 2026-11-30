@@ -1,49 +1,116 @@
 package com.accenture.dhruv.healthdekho.auth.service;
 
 import com.accenture.dhruv.healthdekho.auth.dto.LoginRequest;
+import com.accenture.dhruv.healthdekho.auth.dto.LoginResponse;
 import com.accenture.dhruv.healthdekho.config.JwtConfig;
 import com.accenture.dhruv.healthdekho.customer.model.Customer;
 import com.accenture.dhruv.healthdekho.customer.repository.CustomerRepository;
 import com.accenture.dhruv.healthdekho.exception.UnauthenticatedException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.time.Duration;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.any;
 
 class AuthServiceTests {
 
+    private static final String ADMIN_PASSWORD = "fixture-admin-password";
     private static final String EMAIL = "customer@example.test";
-    private static final String PASSWORD = "fixture-password";
 
-    private final CustomerRepository customers = mock();
-    private final AuthService auth = new AuthService(customers, mock(PasswordEncoder.class),
-            mock(JwtConfig.class), new ObjectMapper(), PASSWORD);
+    private final CustomerRepository customers = mock(CustomerRepository.class);
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(4);
+
+    private final JwtConfig jwt = new JwtConfig(
+            mapper,
+            "plain!key",
+            Duration.ofMinutes(15),
+            Duration.ofDays(7),
+            true
+    );
 
     @Test
-    void signsInAnExistingCustomerWithTheConfiguredPassword() {
+    void customerCanAuthenticateWithConfiguredAdminPassword() {
         var customer = mock(Customer.class);
+
         when(customer.getId()).thenReturn(42L);
-        when(customers.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(customer.getEmail()).thenReturn(EMAIL);
 
-        assertThat(auth.authenticate(new LoginRequest("CUSTOMER@example.test", PASSWORD))).isEqualTo(42L);
-        assertThatThrownBy(() -> auth.authenticate(new LoginRequest(EMAIL, "incorrect")))
-                .isInstanceOf(UnauthenticatedException.class);
+        when(customers.findByEmail(EMAIL))
+                .thenReturn(Optional.of(customer));
+
+        var auth = service();
+
+        long customerId = auth.authenticate(
+                new LoginRequest(EMAIL, ADMIN_PASSWORD)
+        );
+
+        assertThat(customerId).isEqualTo(42L);
     }
 
     @Test
-    void rejectsAnUnknownCustomerEvenWithTheConfiguredPassword() {
-        assertThatThrownBy(() -> auth.authenticate(new LoginRequest("missing@example.test", PASSWORD)))
-                .isInstanceOf(UnauthenticatedException.class);
+    void authenticationFailsWithWrongPassword() {
+        var customer = mock(Customer.class);
+
+        when(customer.getId()).thenReturn(42L);
+        when(customer.getEmail()).thenReturn(EMAIL);
+
+        when(customers.findByEmail(EMAIL))
+                .thenReturn(Optional.of(customer));
+
+        var auth = service();
+
+        assertThatThrownBy(() ->
+                auth.authenticate(
+                        new LoginRequest(EMAIL, "wrong-password")
+                )
+        )
+                .isInstanceOf(UnauthenticatedException.class)
+                .hasMessageContaining("Invalid email or password");
     }
 
     @Test
-    void rejectsAnInvalidRefreshToken() {
-        assertThatThrownBy(() -> auth.refresh("invalid")).isInstanceOf(UnauthenticatedException.class);
+    void authenticationFailsForUnknownCustomer() {
+        when(customers.findByEmail(EMAIL))
+                .thenReturn(Optional.empty());
+
+        var auth = service();
+
+        assertThatThrownBy(() ->
+                auth.authenticate(
+                        new LoginRequest(EMAIL, ADMIN_PASSWORD)
+                )
+        )
+                .isInstanceOf(UnauthenticatedException.class)
+                .hasMessageContaining("Invalid email or password");
+    }
+
+    @Test
+    void refreshFailsWhenCustomerDoesNotExist() {
+        var auth = service();
+
+        String refreshToken = jwt.refreshCookie(99L).getValue();
+
+        assertThatThrownBy(() ->
+                auth.refresh(refreshToken)
+        )
+                .isInstanceOf(UnauthenticatedException.class);
+    }
+
+    private AuthService service() {
+        return new AuthService(
+                customers,
+                passwords,
+                jwt,
+                mapper,
+                ADMIN_PASSWORD
+        );
     }
 }

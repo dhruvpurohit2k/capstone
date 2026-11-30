@@ -73,21 +73,23 @@ public class PolicyRegistrationService {
     }
 
     private PolicyRegistrationPreview calculate(Customer customer, InsuranceProduct product, LocalDate requestedStart) {
-        if (!product.isActive()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "productId", "This insurance product is inactive");
-        }
-        if (policies.existsForCustomerAndProduct(customer.getId(), product.getId())) {
-            throw duplicatePolicy();
-        }
-
         LocalDate today = LocalDate.now();
         LocalDate start = requestedStart == null ? today : requestedStart;
+        if (start.isBefore(today)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "startDate", "Policy start date cannot be in the past");
+        }
         LocalDate birthDate = customer.getDateOfBirth();
         if (birthDate == null || birthDate.isAfter(today)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "dateOfBirth", "Customer date of birth must be valid");
         }
         if (start.isBefore(birthDate) || start.getYear() > 9999) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "startDate", "Policy start date is outside the supported range");
+        }
+        if (!product.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "productId", "This insurance product is inactive");
+        }
+        if (policies.existsForCustomerAndProduct(customer.getId(), product.getId())) {
+            throw duplicatePolicy();
         }
         int age = Period.between(birthDate, start).getYears();
         if (!product.acceptsEntryAge(age)) {
