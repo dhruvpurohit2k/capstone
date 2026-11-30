@@ -1,3 +1,6 @@
+-- Run in a single transaction. Spring's development seeder and psql --single-transaction both do this.
+SELECT pg_advisory_xact_lock(hashtext('healthdekho'), hashtext('db/data1.sql'));
+
 INSERT INTO customers
 (customer_name, date_of_birth, email, phone_number, address)
 VALUES
@@ -26,7 +29,7 @@ VALUES
  1000000, 'MONTHLY', 2000, 18, 65, TRUE)
 ON CONFLICT (product_code) DO NOTHING;
 
- INSERT INTO customer_policies
+INSERT INTO customer_policies
 (policy_number, customer_id, product_id,
  policy_start_date, policy_maturity_date,
  policy_term_years, premium_frequency,
@@ -89,138 +92,86 @@ WHERE c.email = 'amit@gmail.com'
 ON CONFLICT DO NOTHING;
 
 INSERT INTO premium_installments
-(policy_id, installment_number, due_date,
- grace_period_end_date, premium_amount,
- penalty_amount, amount_paid, payment_status)
-
+(policy_id, installment_number, due_date, grace_period_end_date,
+ premium_amount, penalty_amount, amount_paid, payment_status)
 SELECT
     cp.policy_id,
-    gs.installment_number,
-
-    cp.policy_start_date +
-        ((gs.installment_number - 1) *
-            CASE cp.premium_frequency
-                WHEN 'MONTHLY' THEN INTERVAL '1 month'
-                WHEN 'QUARTERLY' THEN INTERVAL '3 months'
-                WHEN 'HALF_YEARLY' THEN INTERVAL '6 months'
-                WHEN 'YEARLY' THEN INTERVAL '1 year'
-            END
-        ) AS due_date,
-
-    (
-        cp.policy_start_date +
-        ((gs.installment_number - 1) *
-            CASE cp.premium_frequency
-                WHEN 'MONTHLY' THEN INTERVAL '1 month'
-                WHEN 'QUARTERLY' THEN INTERVAL '3 months'
-                WHEN 'HALF_YEARLY' THEN INTERVAL '6 months'
-                WHEN 'YEARLY' THEN INTERVAL '1 year'
-            END
-        ) + INTERVAL '1 month'
-    )::DATE AS grace_period_end_date,
-
+    installments.installment_number,
+    schedule.due_date,
+    grace.end_date,
     cp.premium_amount,
     0,
     0,
-
-    CASE
-        WHEN CURRENT_DATE >
-            (
-                cp.policy_start_date +
-                ((gs.installment_number - 1) *
-                    CASE cp.premium_frequency
-                        WHEN 'MONTHLY' THEN INTERVAL '1 month'
-                        WHEN 'QUARTERLY' THEN INTERVAL '3 months'
-                        WHEN 'HALF_YEARLY' THEN INTERVAL '6 months'
-                        WHEN 'YEARLY' THEN INTERVAL '1 year'
-                    END
-                ) + INTERVAL '1 month'
-            )::DATE
-        THEN 'OVERDUE'
-        ELSE 'PENDING'
-    END
-
+    CASE WHEN CURRENT_DATE > grace.end_date THEN 'OVERDUE' ELSE 'PENDING' END
 FROM customer_policies cp
-
-CROSS JOIN LATERAL generate_series(
-    1,
-    cp.policy_term_years *
-        CASE cp.premium_frequency
-            WHEN 'MONTHLY' THEN 12
-            WHEN 'QUARTERLY' THEN 4
-            WHEN 'HALF_YEARLY' THEN 2
-            WHEN 'YEARLY' THEN 1
-        END
-    ) AS gs(installment_number)
+JOIN customers c ON c.customer_id = cp.customer_id
+JOIN insurance_products p ON p.product_id = cp.product_id
+JOIN (VALUES ('MONTHLY', 1), ('QUARTERLY', 3), ('HALF_YEARLY', 6), ('YEARLY', 12))
+    AS frequency(name, months) ON frequency.name = cp.premium_frequency
+CROSS JOIN LATERAL generate_series(1, cp.policy_term_years * (12 / frequency.months))
+    AS installments(installment_number)
+CROSS JOIN LATERAL (
+    SELECT (cp.policy_start_date
+        + make_interval(months => (installments.installment_number - 1) * frequency.months))::date AS due_date
+) schedule
+CROSS JOIN LATERAL (SELECT (schedule.due_date + INTERVAL '1 month')::date AS end_date) grace
+WHERE (cp.policy_number, c.email, p.product_code) IN (
+    ('HDK-2026-1001', 'rahul@gmail.com', 'HEALTH001'),
+    ('HDK-2026-1002', 'priya@gmail.com', 'LIFE001'),
+    ('HDK-2026-1003', 'amit@gmail.com', 'MOTOR001')
+)
 ON CONFLICT (policy_id, installment_number) DO NOTHING;
 
-INSERT INTO premium_payments
-(installment_id, receipt_number, payment_date,
- premium_paid, penalty_paid,
- payment_method, transaction_reference)
-
-SELECT
-    pi.installment_id,
-    'REC-1001',
-    DATE '2026-01-01',
-    1200,
-    0,
-    'UPI',
-    'TXN-1001'
-FROM premium_installments pi
-JOIN customer_policies cp
-    ON cp.policy_id = pi.policy_id
-WHERE cp.policy_number = 'HDK-2026-1001'
-AND pi.installment_number = 1
-
-UNION ALL
-
-SELECT
-    pi.installment_id,
-    'REC-1002',
-    DATE '2026-02-01',
-    1200,
-    0,
-    'CARD',
-    'TXN-1002'
-FROM premium_installments pi
-JOIN customer_policies cp
-    ON cp.policy_id = pi.policy_id
-WHERE cp.policy_number = 'HDK-2026-1001'
-AND pi.installment_number = 2
-
-UNION ALL
-
-SELECT
-    pi.installment_id,
-    'REC-1003',
-    DATE '2026-04-10',
-    850,
-    85,
-    'UPI',
-    'TXN-1003'
-FROM premium_installments pi
-JOIN customer_policies cp
-    ON cp.policy_id = pi.policy_id
-WHERE cp.policy_number = 'HDK-2026-1002'
-AND pi.installment_number = 1
-ON CONFLICT (transaction_reference) DO NOTHING;
-
--- Generated by GitHub Copilot - Nov-03-2026
+WITH sample_payments (
+    policy_number, email, product_code, installment_number,
+    receipt_number, payment_date, premium_paid, penalty_paid, payment_method, transaction_reference
+) AS (
+    VALUES
+        ('HDK-2026-1001', 'rahul@gmail.com', 'HEALTH001', 1,
+         'REC-1001', DATE '2026-01-01', 1200, 0, 'UPI', 'TXN-1001'),
+        ('HDK-2026-1001', 'rahul@gmail.com', 'HEALTH001', 2,
+         'REC-1002', DATE '2026-02-01', 1200, 0, 'CARD', 'TXN-1002'),
+        ('HDK-2026-1002', 'priya@gmail.com', 'LIFE001', 1,
+         'REC-1003', DATE '2026-04-10', 850, 85, 'UPI', 'TXN-1003')
+), inserted_payments AS (
+    INSERT INTO premium_payments
+    (installment_id, receipt_number, payment_date, premium_paid, penalty_paid, payment_method, transaction_reference)
+    SELECT pi.installment_id, sample.receipt_number, sample.payment_date, sample.premium_paid,
+           sample.penalty_paid, sample.payment_method, sample.transaction_reference
+    FROM sample_payments sample
+    JOIN customer_policies cp ON cp.policy_number = sample.policy_number
+    JOIN customers c ON c.customer_id = cp.customer_id AND c.email = sample.email
+    JOIN insurance_products p ON p.product_id = cp.product_id AND p.product_code = sample.product_code
+    JOIN premium_installments pi ON pi.policy_id = cp.policy_id AND pi.installment_number = sample.installment_number
+    ON CONFLICT (transaction_reference) DO NOTHING
+    RETURNING installment_id, premium_paid, penalty_paid
+), payment_totals AS (
+    SELECT installment_id, SUM(premium_paid + COALESCE(penalty_paid, 0)) AS amount_paid,
+           SUM(COALESCE(penalty_paid, 0)) AS penalty_paid
+    FROM (
+        SELECT installment_id, premium_paid, penalty_paid FROM inserted_payments
+        UNION ALL
+        SELECT installment_id, premium_paid, penalty_paid
+        FROM premium_payments
+        WHERE installment_id IN (SELECT installment_id FROM inserted_payments)
+    ) payments
+    GROUP BY installment_id
+), balances AS (
+    SELECT pi.installment_id,
+           GREATEST(COALESCE(pi.amount_paid, 0), totals.amount_paid) AS amount_paid,
+           GREATEST(COALESCE(pi.penalty_amount, 0), totals.penalty_paid) AS penalty_amount
+    FROM payment_totals totals
+    JOIN premium_installments pi ON pi.installment_id = totals.installment_id
+)
 UPDATE premium_installments pi
-SET amount_paid = totals.total_paid,
-    penalty_amount = totals.total_penalty,
+SET amount_paid = balances.amount_paid,
+    penalty_amount = balances.penalty_amount,
     payment_status = CASE
-        WHEN totals.total_paid >= pi.premium_amount + totals.total_penalty THEN 'PAID'
+        WHEN balances.amount_paid >= pi.premium_amount + balances.penalty_amount THEN 'PAID'
         ELSE 'PARTIALLY_PAID'
     END
-FROM (
-    SELECT installment_id, SUM(premium_paid + penalty_paid) AS total_paid,
-           SUM(penalty_paid) AS total_penalty
-    FROM premium_payments
-    GROUP BY installment_id
-) totals
-WHERE pi.installment_id = totals.installment_id;
+FROM balances
+WHERE pi.installment_id = balances.installment_id;
 
 INSERT INTO policy_recommendations
 (customer_id, product_id, customer_goal,
@@ -316,6 +267,7 @@ JOIN customer_policies cp
     ON cp.customer_id = c.customer_id
 WHERE c.email = 'rahul@gmail.com'
 AND cp.policy_number = 'HDK-2026-1001'
+AND cp.product_id = (SELECT product_id FROM insurance_products WHERE product_code = 'HEALTH001')
 
 UNION ALL
 
@@ -339,4 +291,5 @@ JOIN customer_policies cp
     ON cp.customer_id = c.customer_id
 WHERE c.email = 'priya@gmail.com'
 AND cp.policy_number = 'HDK-2026-1002'
+AND cp.product_id = (SELECT product_id FROM insurance_products WHERE product_code = 'LIFE001')
 ON CONFLICT (claim_number) DO NOTHING;

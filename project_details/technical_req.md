@@ -49,6 +49,7 @@ Set these variables in the build or application environment.
 | `BEDROCK_TEMPERATURE`, `BEDROCK_MAX_TOKENS` | Inference settings supported by the selected model. |
 | `BEDROCK_REQUEST_TIMEOUT` | Optional duration for the entire Bedrock call. Defaults to 30 seconds. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Set through the AWS SDK environment credential provider when supplying credentials directly. The SDK also supports the deployed workload's IAM role. |
+| `INSURANCE_ADMIN_EMAIL`, `INSURANCE_ADMIN_PASSWORD` | Login for one existing customer email. Configure these together and supply the password through deployment secrets. |
 | `CUSTOMER_PASSWORD_HASHES` | Backend secret containing a JSON object that maps existing customer emails to individual bcrypt hashes. |
 | `JWT_SECRET` | Required nonblank JWT signing secret, read as UTF-8 text. |
 | `JWT_ACCESS_TOKEN_TTL`, `JWT_REFRESH_TOKEN_TTL` | Optional duration overrides. Defaults are 15 minutes and 7 days, respectively. |

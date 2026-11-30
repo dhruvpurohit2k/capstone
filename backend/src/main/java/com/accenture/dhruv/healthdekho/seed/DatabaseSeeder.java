@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.sql.DataSource;
 
 @Component
-@Profile("development & !production")
+@Profile("development & !prod & !production")
 public class DatabaseSeeder {
 
     private final DataSource dataSource;
