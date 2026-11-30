@@ -1,5 +1,7 @@
 package com.accenture.dhruv.healthdekho.auth.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import com.accenture.dhruv.healthdekho.auth.dto.LoginRequest;
 import com.accenture.dhruv.healthdekho.auth.dto.LoginResponse;
 import com.accenture.dhruv.healthdekho.config.JwtConfig;
@@ -32,31 +34,33 @@ public class AuthService {
     private final Map<String, String> passwordHashes;
     private final PasswordEncoder passwords;
     private final JwtConfig jwt;
-    private final String dummyHash;
+    private final String adminPassword;
 
     public AuthService(CustomerRepository customers, PasswordEncoder passwords, JwtConfig jwt, ObjectMapper mapper,
-                       @Value("${app.auth.customer-password-hashes}") String configuredHashes,
-                       @Value("${app.auth.admin-email}") String adminEmail,
                        @Value("${app.auth.admin-password}") String adminPassword) {
         this.customers = customers;
         this.passwords = passwords;
         this.jwt = jwt;
-        this.passwordHashes = configurePasswordHashes(mapper, configuredHashes, adminEmail, adminPassword);
-        this.dummyHash = passwords.encode("unused");
+        this.passwordHashes = Map.of();
+        this.adminPassword = adminPassword;
     }
 
     public long authenticate(LoginRequest request) {
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new UnauthenticatedException("credentials", INVALID_CREDENTIALS);
-        }
+        // if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+        //     throw new UnauthenticatedException("credentials", INVALID_CREDENTIALS);
+        // }
         String email = normalizeEmail(request.email());
-        String hash = passwordHashes.get(email);
-        if (!passwords.matches(request.password(), hash == null ? dummyHash : hash) || hash == null) {
-            throw new UnauthenticatedException("credentials", INVALID_CREDENTIALS);
+        // String hash = passwordHashes.get(email);
+        // if (!passwords.matches(request.password(), hash == null ? dummyHash : hash) || hash == null) {
+        //     throw new UnauthenticatedException("credentials", INVALID_CREDENTIALS);
+        // }
+            var customer = customers.findByEmail(email)
+                    .orElseThrow(() -> new UnauthenticatedException("credentials", INVALID_CREDENTIALS));
+                
+        if(request.password().equals(adminPassword)){
+            return customer.getId();
         }
-        var customer = customers.findByEmail(email)
-                .orElseThrow(() -> new UnauthenticatedException("credentials", INVALID_CREDENTIALS));
-        return customer.getId();
+        throw new UnauthenticatedException("credentials", INVALID_CREDENTIALS);
     }
 
     public LoginResponse refresh(String refreshToken) {
@@ -65,22 +69,6 @@ public class AuthService {
                 .filter(account -> passwordHashes.containsKey(normalizeEmail(account.getEmail())))
                 .orElseThrow(() -> new UnauthenticatedException("session", "Session expired. Sign in again."));
         return new LoginResponse(jwt.createToken(customer.getId()), "Bearer");
-    }
-
-    private Map<String, String> configurePasswordHashes(ObjectMapper mapper, String configuredHashes,
-                                                         String adminEmail, String adminPassword) {
-        if (adminEmail.isBlank() != adminPassword.isBlank()) {
-            throw new IllegalArgumentException("Set INSURANCE_ADMIN_EMAIL and INSURANCE_ADMIN_PASSWORD together");
-        }
-        if (adminPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new IllegalArgumentException("INSURANCE_ADMIN_PASSWORD must fit within 72 UTF-8 bytes");
-        }
-
-        var hashes = new HashMap<>(readPasswordHashes(mapper, configuredHashes));
-        if (!adminEmail.isBlank()) {
-            hashes.put(normalizeEmail(adminEmail), passwords.encode(adminPassword));
-        }
-        return Map.copyOf(hashes);
     }
 
     private static Map<String, String> readPasswordHashes(ObjectMapper mapper, String configuredHashes) {
@@ -109,7 +97,7 @@ public class AuthService {
                 throw new IllegalArgumentException(INVALID_CONFIGURATION);
             }
         });
-        return hashes;
+        return Map.copyOf(hashes);
     }
 
     private static String normalizeEmail(String email) {

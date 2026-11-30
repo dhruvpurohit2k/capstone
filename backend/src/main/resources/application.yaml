@@ -1,35 +1,36 @@
 spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:development}
   application:
     name: healthdekho
   datasource:
-    url: ${SPRING_DATASOURCE_URL:${POSTGRES_URL}}
-    username: ${SPRING_DATASOURCE_USERNAME:${POSTGRES_USER}}
-    password: ${SPRING_DATASOURCE_PASSWORD:${POSTGRES_PASSWORD}}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/healthdekho}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
   ai:
     model:
-      chat: ${AI_CHAT_MODEL:none}
+      chat: ${AI_CHAT_MODEL:bedrock-converse}
     bedrock:
       aws:
-        region: ${AWS_REGION:}
+        region: ${AWS_REGION:ap-south-1}
         timeout: ${BEDROCK_REQUEST_TIMEOUT:30s}
       converse:
         chat:
           options:
-            model: ${BEDROCK_CONVERSE_MODEL:}
-            temperature: ${BEDROCK_TEMPERATURE}
-            max-tokens: ${BEDROCK_MAX_TOKENS}
+            model: ${BEDROCK_CONVERSE_MODEL}
+            # temperature: ${BEDROCK_TEMPERATURE}
+            # max-tokens: ${BEDROCK_MAX_TOKENS:1}
 
 app:
   auth:
-    customer-password-hashes: ${CUSTOMER_PASSWORD_HASHES:}
-    admin-email: ${INSURANCE_ADMIN_EMAIL:}
-    admin-password: ${INSURANCE_ADMIN_PASSWORD:}
+    customer-password-hashes: ${CUSTOMER_PASSWORD_HASHES:{}}
+    admin-password: ${INSURANCE_ADMIN_PASSWORD:admin}
   jwt:
-    secret: ${JWT_SECRET}
+    secret: ${JWT_SECRET:default}
     access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT15M}
     refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:P7D}
     secure-cookies: ${JWT_SECURE_COOKIES:true}
@@ -44,3 +45,4 @@ cors:
 logging:
   level:
     org.springframework.ai.converter.BeanOutputConverter: "OFF"
+

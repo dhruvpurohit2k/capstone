@@ -85,12 +85,12 @@ public class PolicyRecommendationService {
                 if (product == null || !seen.add(product.getId())) continue;
 
                 var recommendation = recommendations.save(new PolicyRecommendation(customer, product,
-                        input.insuranceGoals(), age, choice.reason().strip(), choice.suitabilityDescription().strip(),
+                        input.insuranceGoals(), age, choice.reason().strip().replace("₹", "Rs."), choice.suitabilityDescription().strip(),
                         model.auditModelName()));
                 results.add(new RecommendedPolicy(recommendation.getId(), product.getId(), product.getProductCode(),
                         product.getPolicyName(), product.getPolicyType(), product.getTermYears(), product.getSumInsured(),
                         product.getPremiumFrequency(), product.getPremiumAmount(),
-                        recommendation.getRecommendationReason(), recommendation.getSuitabilityDescription()));
+                        recommendation.getRecommendationReason(), recommendation.getSuitabilityDescription().strip().replace("₹", "Rs.")));
             }
             return new RecommendationResponse(age, results);
         });
